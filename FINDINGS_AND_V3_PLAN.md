@@ -642,6 +642,54 @@ The UI follows the same principle: v2 already copied the arr layout (left sideba
 - **Contract tests for the arrs:** recorded webhook payloads and API responses for Sonarr v4/v5 and Radarr v5/v6. An optional nightly job runs real containers (like v2's compose file) for an end-to-end import → encode → rescan loop.
 - **Chaos tests for swap:** kill the process at every state, fill the disk, lock the file, and assert there's no data loss and recovery completes.
 
+### 10.10.1 Development environment
+
+How dev worked before: v1 committed no dev tooling. v2 used Laravel Sail plus one compose file with Sonarr, Radarr, SABnzbd, Jellyfin and both cdarr versions on a shared `/home/jelle/data` (§5.1). Sail's Ubuntu ffmpeg differed from the production image's.
+
+v3 rules:
+- **Everything runs inside the dev container:** artisan, Pest, composer, npm/Vite, ffmpeg, git. Nothing runs on the host's PHP or node.
+- **Dev is completely separate from the live homelab.** No `/data` mounts, no joining the live arr networks, no live webhooks. Live use happens later by installing a real release into the live stack.
+- **The code lives on the container's internal filesystem** (a named volume), not bind-mounted from the host.
+
+**One repo: the image is part of the product**
+
+The Docker image is part of what cdarr ships, so it lives with the code, and dev is just another stage of the same `Dockerfile`:
+
+```
+Dockerfile
+  base  ─ linuxserver baseimage-alpine-nginx + PHP extensions + pinned jellyfin-ffmpeg + s6 services
+  ├─ prod ─ COPY code, composer install --no-dev, npm build → the released image
+  └─ dev  ─ + composer, node, Xdebug, git, gh, shell tooling; dev variants of the s6 services
+.devcontainer/
+  devcontainer.json   (dockerComposeFile, service: cdarr, workspaceFolder: /app/www, extensions)
+  compose.yaml        (the sandbox stack below)
+  bootstrap.sh        (first start: composer install, npm ci, key, migrate, seed sandbox)
+```
+
+- Dev and prod share the same OS, PHP, ffmpeg and s6 tree by construction, so any drift shows up in CI.
+- **Code lives in a container volume:** use VS Code's **"Dev Containers: Clone Repository in Container Volume…"** on the `cdarr` repo (branch `v3`). The repo is cloned straight into a named volume and never touches the host filesystem. Check how this combines with a compose-based devcontainer while scaffolding.
+- VS Code forwards the SSH agent and git config, so commits and pushes happen from inside.
+- **Dev variants of the s6 services:** `queue:listen` instead of `queue:work`, the encoder daemon restarted on code changes, and Vite as an extra dev-only longrun.
+
+**Sandbox stack (compose project `cdarr-dev`, its own network)**
+
+| Service | Purpose | Port (127.0.0.1 only) |
+|---|---|---|
+| `cdarr` | dev container (VS Code attaches here) | 5656, Vite 5173 |
+| `sonarr-dev` | linuxserver Sonarr | 18989 |
+| `radarr-dev` | linuxserver Radarr | 17878 |
+| `jellyfin-dev` (M3) | refresh-path testing | 18096 |
+
+The ports are offset so they never collide with the live 8989/7878/8096.
+
+- **Volumes:** all of them are named volumes and nothing comes from the host: the source volume created by the clone, `cdarr-config`, `sonarr-config`, `radarr-config`, plus one shared `sandbox` volume with `downloads/` and `media/{tv,movies}`.
+- **Seeding:**
+  - Generate clips with `testdata/gen.sh` into `sandbox/downloads`.
+  - Pre-seed the arrs' `config.xml` with a known dev API key and "auth disabled for local addresses", so no clicking is needed.
+  - Add series and movies via their APIs.
+- **Real webhook flow, scripted:** drop a clip in `downloads/` and call the arr's import command over the API. The arr fires a real `Download` webhook at cdarr. Then watch encode → swap → rescan happen end to end.
+- **GPU:** `/dev/dri` is passed through with the `render` group, because VAAPI H.264/HEVC encoding works on this machine's AMD RX 6700 XT.
+- **Hygiene:** label every dev container `com.centurylinklabs.watchtower.enable=false`. Keep the compose file out of Dockge's `/opt/stacks`. Expose nothing via the reverse proxy or the tunnel. A `reset` script wipes and reseeds the sandbox volumes.
 ### 10.11 Open decisions (need your call)
 
 | # | Decision | Options | My recommendation |
