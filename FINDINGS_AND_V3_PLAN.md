@@ -1,0 +1,733 @@
+# Cdarr: findings (v1 + v2) and a plan for v3
+
+*Investigation date: 2026-11-29. Covers `master` (v1), `feature/v2`, `feature/handrake`, `feature/hls`, `unrelated`, the GitHub issues/PRs, and hands-on tests of the v2 pipeline against generated test clips on ffmpeg 6.0.1 and 8.0.1.*
+
+Each claim below is tagged with how it was established:
+- **[verified]**: I ran it and saw the result.
+- **[code]**: I read it in the source but didn't run it.
+- **[web]**: from a web source (listed at the end). Treat these as indicative.
+
+---
+
+## 0. TL;DR
+
+- **What cdarr is:** a companion service for Sonarr and Radarr. After they import a file, cdarr re-encodes it once to a "plays everywhere" format (H.264/AAC-stereo/MP4). Plex, Emby and Jellyfin can then direct-play it instead of transcoding on the fly for every viewer. Same mission as Tdarr or Unmanic, but arr-native and zero-config.
+- **v1 (`master`, 2020, touched 2022):** Laravel 8 + Livewire + HandBrakeCLI. It's driven by Sonarr/Radarr webhooks, works end to end, and is published as `jbreuer95/cdarr` (43 stars, 4 forks).
+  - It re-encodes **every** imported file, including ones that already direct-play.
+  - **It has a data-loss bug:** it deletes the original without checking HandBrake's exit code.
+  - The Docker image **can't be rebuilt today** (the HandBrake package from Alpine edge/testing no longer resolves) **[verified]**.
+- **v2 (`feature/v2`, Nov–Dec 2023, unfinished):** a near-rewrite on Laravel 10 + Inertia/Vue 3 + plain ffmpeg. The ideas were much better:
+  - It analyses first and only encodes non-compliant files.
+  - It handles HDR tonemapping, deinterlacing, anamorphic video and downscaling.
+  - It syncs the library from the arr APIs and has an event log.
+
+  It stalled before it became shippable. The Docker image runs no queue worker and no scheduler, so nothing would ever encode. There's no webhook, no rescan back to the arrs, and no auth.
+- **The v2 encode logic is tightly coupled to ffmpeg 6.** On the current ffmpeg 8 **[verified]**:
+  - analysis of normal progressive files throws;
+  - every SDR encode loses its colour tags and so fails v2's own "playable" check;
+  - anamorphic encodes crash;
+  - the audio picker keeps the director's commentary and drops the main 5.1 mix.
+
+  On ffmpeg 6.0.1, the version the v2 image ships, the first two problems don't happen **[verified]**.
+- **The world moved:** in late 2026 there are several cdarr-like projects, mostly small and very young: converterr, transcodarr, transcoderr, remuXcode. Sonarr v5 (beta, Oct 2026) adds an `/api/v5`, and Radarr is on v6 **[web]**. H.264/AAC/MP4 is still the only truly universal direct-play baseline. Firefox still has no HEVC, Chrome's HEVC depends on hardware, and Plex's AV1 support is inconsistent **[web]**.
+- **v3 recommendation:** a fresh build, not a v2 continuation. It reuses v2's *knowledge* (analysis fields, compliance checklist, tonemap chain, UI layout) but not its plumbing. The core pieces:
+  1. **A pure decision engine.** It turns ffprobe JSON plus a target profile into the *smallest* operation that will do: retag, remux, audio-only, or full encode.
+  2. **A paranoid safe-replace protocol.** Encode next to the source, verify the output against the same compliance check, swap atomically, keep the original in a recycle bin, then tell the arr to rescan.
+  3. **Laravel 13 + Inertia/Vue in a multi-arch s6 image**, built on linuxserver.io's maintained `baseimage-alpine-nginx` (nginx + PHP 8.5-fpm + s6 + PUID/PGID, amd64/arm64). Every process is declared as an s6 service: web, light queue worker, encoder daemon, scheduler.
+  4. **Proactive and client-agnostic:** every file is brought to a profile *before* anyone presses play. It doesn't depend on the media server running for a while, on transcoding problems already happening, or on which devices you own today. A client added next year still direct-plays.
+
+---
+
+## 1. What cdarr is for
+
+From the v1 README and code:
+
+> When you set up Sonarr and Radarr with Plex or Emby, most of your videos end up transcoded on the fly. That puts a massive load on your server and limits even good servers to 2–3 viewers at once. Transcoding everything once, ahead of time, to a generic format lets the media server direct-play or direct-stream.
+
+What it does, in order:
+
+1. Sonarr or Radarr finishes an import and fires a webhook at cdarr (`/api/sonarr`, `/api/radarr`).
+2. cdarr **hides** the file immediately by renaming it to `.filename.mkv`, so Plex/Emby don't pick up the unoptimised version.
+3. It queues one encode at a time. The target:
+   - subtitles removed;
+   - every audio track converted to stereo AAC;
+   - MP4 container;
+   - x264 at the lowest suitable level for the resolution;
+   - Don Melton's "special" ratecontrol, which v1 ported: CRF-like quality capped by VBV, with a bitrate target that depends on resolution and on the source's own bitrate.
+4. It replaces the original with the `.mp4` and un-hides it.
+
+The repo description (*"Convert videos from Radarr and Sonarr for Plex/Emby/Jellyfin"*) and the roadmap show where it was meant to go:
+- direct Sonarr/Radarr/Plex/Emby integration;
+- a setup wizard and auth;
+- configurable A/V settings;
+- notifications and scheduling;
+- status and update pages.
+
+The personal scripts on the `unrelated` branch make the philosophy explicit. One sets `EnableVideoPlaybackTranscoding=false` for every Emby user, so the server is never allowed to transcode at all.
+
+---
+
+## 2. Timeline
+
+| When | What | Commits |
+|---|---|---|
+| 2020-11-05 → 2020-12-06 | v1 built: webhooks → HandBrake queue, Livewire UI with live progress over laravel-websockets, Docker (s6-overlay, PUID/PGID) | ~67 |
+| 2020-12-22 | `unrelated` branch: personal Emby and Enpass scripts, nothing to do with cdarr | 1 |
+| 2022-06-11 → 06-25 | Maintenance sprint: PHP 8, Alpine 3.16, s6-overlay 3.1, AWS MediaConvert option, GitHub Actions → Docker Hub `latest` | 24 |
+| 2023-02-11 | Community PR #2 (README fix) | 1 |
+| 2023-11-06 → 11-26 | **v2 sprint**: separate repo merged in, Inertia/Vue rewrite, Radarr+Sonarr sync, analysis, compliance, encode, events. HLS and HandBrake POCs on side branches | 86 |
+| 2023-12-25 | Last commit on v2 ("remove handbrake dep") | 1 |
+| 2023-11-06 | PR #5 "v2" opened, still open | n/a |
+
+Size: v1 is about 2.0k lines of app/view/js code, and v2 about 4.2k.
+
+---
+
+## 3. v1 (`master`) in detail
+
+### 3.1 Stack and runtime
+
+- **Backend:** PHP 8.0, Laravel 8, Livewire 2, Alpine.js 3, Tailwind 1.9, Laravel Mix.
+- **Live updates:** `beyondcode/laravel-websockets` + pusher-js/Echo, proxied by nginx on `:5656`.
+- **Container:** Alpine 3.16 + s6-overlay v3 running four services: nginx, php-fpm, `queue:work`, `websockets:serve`. Init scripts create the `abc` user from PUID/PGID, generate `/config/app.key`, create `/config/database.sqlite`, then run migrate and config/route/view caches.
+- **Database:** SQLite with tables `transcodes(path, service, status, progress, cmd, webhook_data)` and `logs(transcode_id, body)`, using the database queue driver.
+- **Volumes:** `/config`, `/tv`, `/movies`. These have to match the paths Sonarr/Radarr see, because the webhook path is used as-is.
+- **CI:** GitHub Actions builds on push to master → `docker.io/jbreuer95/cdarr:latest`. **amd64 only** (see issue #4).
+
+### 3.2 Flow
+
+```
+Sonarr/Radarr webhook ─► WebhookController
+  eventType ∈ {Download, Upgrade} and file exists?
+    ├─ Transcode::create(...)
+    ├─ rename file → .file            (hide from Plex/Emby)
+    └─ dispatch TranscodeVideo        (or TranscodeVideoAWS if AWS_ACCOUNT_ID set)
+
+TranscodeVideo (HandBrakeCLI)
+  ffprobe → encoder level + VBV bitrate (Melton ladder)
+  HandBrakeCLI --format av_mp4 --encoder x264 --quality=1 --encopts vbv-maxrate=… crf-max=25:qpmax=34
+              --all-audio --aencoder av_aac --mixdown stereo
+  progress parsed from "Encoding: task 1 of 1, NN.NN %"
+  delete original → move "-transcoding.mp4" → un-hidden final .mp4
+```
+
+The UI has Queue and History tables updated live through websocket events. The Series, Movies, Settings and System pages are "Coming soon!" placeholders.
+
+### 3.3 v1's ratecontrol (worth keeping)
+
+`TranscodeVideo::getEncoderBitrate()` and `getEncoderLevel()` **[code]**:
+
+| Source resolution | x264 level | VBV max bitrate |
+|---|---|---|
+| > 1920×1080 | 5.1 | 12000 kbps |
+| > 1280×720 | 4.0 | 6000 kbps |
+| > 720×576 (by area) | 3.1 | 3000 kbps |
+| otherwise | 3.0 | 1500 kbps |
+
+If the source's overall bitrate is lower than the target, the target drops to the source bitrate, but never below half the ladder value. Combined with `--quality=1 … crf-max=25:qpmax=34`, this is Don Melton's "special ratecontrol". It's a sensible, space-saving scheme that v2 replaced with a flat `crf 23 / maxrate 5000k` for everything.
+
+### 3.4 v1 problems
+
+| # | Severity | Problem | Basis |
+|---|---|---|---|
+| 1 | **Critical** | `TranscodeVideo` never checks HandBrake's exit status. After `$process->run()` it `File::delete()`s the original and then moves the output. If HandBrake crashes, the disk fills, or the file is corrupt, **the original is gone**. `failed()` is a `// TODO`. | [code] |
+| 2 | High | Re-encodes **every** import, including files that would already direct-play. That's generation loss and wasted CPU, and there's no compliance check at all. | [code] |
+| 3 | High | Unauthenticated webhook that renames, transcodes and deletes **any path the container can see** that's sent in the JSON (`series.path` + `relativePath`). On an exposed port, that's a destructive endpoint. | [code] |
+| 4 | High | Docker image is **amd64 only**: s6-overlay `x86_64` tarball, and buildx without `platforms`. Raspberry Pi users get `exec /init: exec format error` (issue #4, labelled "Cannot reproduce", but this is the cause). | [code] + issue text |
+| 5 | High | Image **can't be rebuilt**: `apk add handbrake --repository=…/edge/testing` fails on Alpine 3.16 ("unable to select packages"). | [verified] |
+| 6 | Medium | Hiding the file makes Sonarr/Radarr see it as missing until the encode finishes. If the queue is lost or cdarr is removed, files stay hidden forever. The final file has a new extension and the arr is never told. | [code] |
+| 7 | Medium | AWS MediaConvert path: forces 1920×1080 output (stretches non-16:9 content), forces 30 fps, hard-codes `eu-west-1`, and its polling loop exits only on `COMPLETE`. A job that ends in `ERROR` makes it **loop forever**. | [code] |
+| 8 | Low | Webhook URL UX: two of the three user issues (#1, #3) were people entering `/sonarr` instead of `/api/sonarr`. | issues |
+| 9 | Low | Everything is EOL: PHP 8.0, Laravel 8, Alpine 3.16, Tailwind 1. | — |
+
+---
+
+## 4. Side branches
+
+- **`feature/handrake`** (sic), commit "handbrake poc" (2023-11-26). A v2-era `EncodeVideoHandBrake` job: ffmpeg stream-copy remux to drop subs/data/chapters and pick audio, then HandBrakeCLI for the encode. It was abandoned, and v2's final commit removed HandBrake from the images, so v2 went pure ffmpeg.
+- **`feature/hls`**, commit "HLS POC" (2023-11-11). A `debug` command that analyses a folder and produces **separate per-language AAC `.m4a` files** plus a **bitrate ladder of H.264 renditions** (2160p/20 Mbps, 1080p/6 Mbps, 720p/3 Mbps, 432p/1.1 Mbps). This explored pre-generating an adaptive-streaming package instead of a single file. It's an interesting idea (see "multi-version mode" in v3) but a different product.
+- **`unrelated`**: personal Emby-policy and Enpass-dedupe scripts committed into this repo in 2020. No real secrets in them (placeholder URL/token), but they don't belong here; delete or move the branch.
+
+---
+
+## 5. v2 (`feature/v2`) in detail
+
+### 5.1 What changed (PR #5 description plus what I found)
+
+- **Stack:** Alpine 3.18, s6-overlay 3.1.5 (s6-rc style), PHP 8.2, Laravel 10, Inertia + Vue 3 + Pinia + Ziggy, Vite, Tailwind 3 + forms, FontAwesome, Headless UI. Tooling: ESLint, Prettier, Pint, Pest. The only tests are the default examples.
+- **Dropped:** Livewire, websockets (the queue page now polls every 1 s), HandBrake, AWS.
+- **Dev setup:** Laravel Sail plus a compose file running v1, v2, Sonarr, Radarr, SABnzbd and Jellyfin side by side. **Jellyfin** had become the target media server.
+- **Settings:** stored in a `settings` table (key → JSON) and loaded into `config()` at boot. App key and SQLite are auto-created in `/config` (or `storage/` outside Docker), with migrations and seeding on first boot.
+
+### 5.2 Data model
+
+```
+series(sonarr_serie_id, title, year, network) 1─* episodes(sonarr_episode_id, sonarr_file_id, season, episode, quality)
+movies(radarr_movie_id, radarr_file_id, title, year, studio, quality)
+video_files(path, analysed, encoded, index, nb_streams, duration, width, height, container_format,
+            codec, codec_id, profile, level, video_range, pixel_format, color_range, color_space,
+            color_transfer, color_primaries, chroma_location, bit_depth, frame_rate, bit_rate,
+            interlaced, anamorphic, faststart, movie_id?, episode_id?)
+audio_streams(video_file_id, index, codec, codec_id, profile, lang, channels, sample_rate, bit_rate)
+encodes(video_file_id, event_id, status WAITING|TRANSCODING|FINISHED|FAILED, progress 0..10000)
+events(type, payload longtext, video_file_id?)      ← per-job log, appended line by line
+settings(key, value json)
+```
+
+### 5.3 Flow
+
+1. **Settings → Radarr/Sonarr:** URL + API key, with a two-step "Test" (`/ping`, then an authenticated call). Nice UX.
+2. **Movies/Series page → "Sync" button:** `SyncRadarr`/`SyncSonarr` run **synchronously inside the HTTP request** (`dispatch_sync`). They create Movie/Episode + VideoFile rows for **new** items only, and queue `AnalyzeFile` for each.
+3. **`AnalyzeFile`** (queue `encoding`):
+   - runs ffprobe JSON;
+   - picks the primary video stream, skipping mjpeg/png cover art;
+   - stores all the fields above;
+   - detects HDR (bt2020 primaries or PQ/HLG transfer), interlacing (`field_order`, then the `idet` filter), anamorphic (SAR/DAR) and faststart (`moov` before `mdat` in `ffprobe -v trace`);
+   - checks whether the file was already encoded by cdarr (`comment` tag contains "cdarr").
+
+   If the file is neither encoded nor playable, it creates an `Encode` and queues `EncodeVideo`.
+4. **`EncodeVideo`:** builds one ffmpeg command, encodes into `storage/tmp/<uuid>/`, deletes the original, moves the output next to it as `.mp4`, then re-queues `AnalyzeFile` on the result.
+5. **Queue/History pages:** 1 s polling with infinite scroll. **System → Events:** per-job logs.
+
+### 5.4 The "playable" profile (v2's direct-play definition)
+
+`VideoFile::playable`. Every condition must hold **[code]**:
+
+- **Container and video:**
+  - `.mp4` extension, MP4 container, faststart;
+  - video is stream index 0;
+  - `nb_streams == audio + 1`, so no subtitles or data streams;
+  - H.264 `avc1`, profile baseline/main/high, level ≤ 4.1, ≤ 1920×1080, ≤ 30 fps;
+  - SDR, not interlaced, not anamorphic;
+  - pix_fmt `yuv420p`, range `tv`, and **colorspace, transfer and primaries all explicitly `bt709`**, chroma location `left`.
+- **Each audio stream:** AAC-LC `mp4a`, ≤ 2 channels, exactly 48 kHz, ≤ 160 kbps.
+
+This is a good, strict "universal" profile and a solid starting point for v3's default. Its weak spots are covered in §7.
+
+### 5.5 The encode command (simplified)
+
+```
+ffmpeg -i IN -map 0:<video> -map 0:<chosen audio…> -sn -dn -map_chapters -1
+  -c:a aac -ac 2 -b:a 128k -ar 48000
+  -c:v libx264 -preset faster -profile:v high -crf 23 -maxrate 5000k -bufsize 10000k
+  -vsync cfr [-r 30 if >30fps]
+  -vf [yadif,] [scale=iw*sar:ih,] [scale 1080p,] [HDR: zscale→linear→tonemap hable→bt709 | SDR non-709: scale→bt709] [,setsar=1]
+  [SDR: -pix_fmt yuv420p -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv -chroma_sample_location left]
+  -movflags +faststart -metadata comment='Encoded by cdarr on …' -progress - OUT.mp4
+```
+
+### 5.6 Done vs not done
+
+Done in v2 (GitHub issues #10–#21 closed):
+- HDR, interlace and anamorphic detection;
+- downscaling, tonemapping, deinterlacing and anamorphic correction;
+- the stream-count check;
+- Radarr + Sonarr sync and settings;
+- queue/history/events UI;
+- infinite scroll.
+
+Open GitHub issues (the actual blockers):
+
+| Issue | Title |
+|---|---|
+| #6 | Refresh Radarr after encode |
+| #7 | Rename episode after refresh Radarr |
+| #8 | Detect and deal with a file lock after encoding |
+| #22 | Update moviefile info on Radarr sync |
+| #23 / #24 | Sync Radarr / Sonarr cronjob |
+| #25 | Add cronjobs to docker image |
+| #26 | Add queues to docker image |
+
+Never started: webhooks (v1 had them, v2 has an empty `routes/api.php`), auth, video/audio/subtitle settings (all `TodoPage`), Plex/Emby/Jellyfin integration, notifications, scheduling, the README (it's still Laravel's default).
+
+---
+
+## 6. Verification lab: what I actually ran
+
+### Setup
+
+- Exported `feature/v2` into a scratch worktree and ran `composer install`. Ran the real jobs with `QUEUE_CONNECTION=sync`, so that analyse → encode → re-analyse runs inline.
+- Wrote a small harness that creates a `VideoFile` and calls `AnalyzeFile::dispatchSync()`.
+- Generated test clips with ffmpeg lavfi (recipes in Appendix A): 720p SDR H.264 MKV; 1080i interlaced; 720×576 anamorphic (SAR 16:11); 4K HDR10 HEVC 10-bit; 12-bit HEVC; MPEG-4 AVI with no `field_order`; and a film with main 5.1 English plus a stereo English "Director commentary".
+- Built and ran the actual v2 Docker image. Tried to build the v1 image.
+
+### Results
+
+| Test | Result | |
+|---|---|---|
+| Any progressive file, v2 as-is, ffmpeg 8.0.1 | **Analysis throws** "ffmpeg cannot determine interlacing". `field_order=progressive` doesn't short-circuit (only interlaced does), so idet always runs. ffmpeg 8 prints 4 `TFF:` lines and v2 requires exactly 2. | [verified] |
+| Same, ffmpeg 6.0.1 (Alpine 3.18, the v2 image) | idet prints 2 lines, so v2 proceeds. Any TFF count > 0 then means "interlaced", which is a hair-trigger. | [verified] |
+| 720p SDR H.264 MKV (idet patched in scratch) | Encodes, but **the output is not playable by v2's own check**. ffmpeg 8 drops the `-color_primaries`/`-color_trc` tags (they come out null), so `isColorSpaceBT709()` fails and the file ends as "Not playable (Encoded)". | [verified] |
+| Same command on ffmpeg 6.0.1 | Tags are written correctly. | [verified] |
+| Fix for ffmpeg 8 | Appending `setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv` to the filter chain restores the tags. | [verified] |
+| 1080i interlaced | `field_order=tb` → yadif → encodes. Same tag problem, so not playable. Re-analysing the progressive output would hit the idet throw on the as-is code. | [verified] |
+| 720×576 anamorphic | **Encode fails.** `scale=iw*sar:ih` gives width 1047.27, which is odd, and libx264 rejects it for yuv420p. `scale=trunc(iw*sar/2)*2:ih` fixes it. | [verified] |
+| 4K HDR10 HEVC | Downscaled to 1080p, tonemapped with zscale/hable, tagged bt709, and **passes the playable check**. The most complex path is the one that works. | [verified] |
+| 12-bit HEVC | `getBitDepth()` returns **10** for `yuv420p12le` (copy-paste bug). Cosmetic, because bit depth isn't used in decisions. | [code] |
+| Main 5.1 + stereo commentary (both `eng`) | **Keeps the commentary and drops the main mix.** The rule "per language keep the stream with the fewest channels" ignores disposition and title, and the log message describing it is misleading. | [verified] |
+| Already-H.264 MKV whose only problems are container and colour tags | v2 does a **full lossy re-encode**. A stream-copy remux with `-bsf:v h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:chroma_sample_loc_type=0` gives a file that passes every check in 0.05 s, losslessly. | [verified] |
+| `comment` metadata | Stored with literal quotes (`'Encoded by cdarr…'`) because no shell is involved. Harmless, since detection uses `contains('cdarr')`. | [verified] |
+| v2 Docker image | Builds: 380 MB, amd64, ffmpeg 6.0.1, PHP 8.2.16, **node/npm/composer left in**. Runs **only nginx and php-fpm, no queue worker, no scheduler**. `/php` and `/debug` routes are reachable, and there's no auth. | [verified] |
+| v1 Docker image rebuild | **Fails** at `apk add handbrake` (edge/testing). | [verified] |
+
+**The meta-lesson:** v2's correctness depended on the exact behaviour of one ffmpeg version, and nothing would have noticed when that changed. v2 did re-analyse its own output, which was the right instinct, but a non-playable result was just logged, not treated as a failure.
+
+---
+
+## 7. v2 design problems (beyond the bugs above)
+
+1. **No automation path.** No webhook, no cron, no worker in the image. Everything depends on a human pressing "Sync".
+2. **Sync only adds.** Existing movies/episodes are never updated (#22). After an upgrade the arr's file id changes and cdarr's row goes stale. Sync runs inside the HTTP request, so on a big library it hits PHP/nginx timeouts. Sonarr sync makes 2 API calls per series.
+3. **The arrs are never told.** After `.mkv → .mp4`, Radarr/Sonarr think the file is missing until their periodic refresh (#6/#7).
+4. **Unsafe swap.** The temp output goes to `storage/tmp` **inside the container's writable layer**, not next to the media. So:
+   - the final `File::move` is a cross-filesystem copy;
+   - a 4K remux temporarily needs disk space in the Docker root;
+   - the original is **deleted before** the copy, so a failed copy (disk full) means data loss;
+   - there's no verification step and no recycle bin;
+   - nothing checks for locks or in-use files (#8).
+5. **All or nothing.** Any deviation means a full video re-encode at `crf 23 / maxrate 5000k`, with no remux-only, audio-only or tag-fix paths, and v1's resolution-aware ladder is gone. Subtitles are always dropped, **including forced subs** for foreign-language dialogue. Chapters are dropped. 50/60 fps is cut to 30 fps.
+6. **Status is expensive.** `VideoFile::status` scans the `jobs` table and **unserializes every queued job payload** for every row on the page (100 rows × N jobs).
+7. **The event log is O(n²).** Every `info()` line, including a progress line on each ffmpeg tick, re-saves the whole growing `payload` text.
+8. **Version gates are already outdated.** The Sonarr test requires `version startsWith '3'`, so **Sonarr v4 (2024) and v5 fail** with "Invalid token". The Radarr test expects `/api` → `current: "v3"`; Radarr v6 probably still passes, but I haven't verified it.
+9. **No auth anywhere,** and `GET /settings/radarr` returns the Radarr/Sonarr API key in page props. Anyone on the LAN can read the arr keys.
+10. **The migration order only works on SQLite.** `video_files` declares a foreign key to `episodes` before that table is created.
+11. **Container hygiene:** amd64-only s6 tarball (same ARM bug as v1), dev toolchains left in the image, debug routes, a Laravel default README.
+
+### What's worth salvaging (knowledge, not code)
+
+- v2's analysis field set, primary-stream selection (skip cover art) and HDR detection rules.
+- The `playable` checklist as the starting "Universal" profile.
+- The **verified** HDR→SDR zscale/tonemap chain.
+- The `cdarr` metadata marker to prevent loops.
+- v1's Melton-style VBV ladder.
+- The two-step "test connection" UX, the arr-style sidebar layout, and the queue/history/events information architecture.
+
+---
+
+## 8. What changed in the world since 2023 [web]
+
+- **The competition is crowded but immature.** Tdarr (mature, distributed, closed source/freemium), Unmanic (GPL, single host) and FileFlows (.NET flow editor, paid tiers) are the incumbents. Several arr-specific newcomers appeared, all with 1–31 stars and no visible releases:
+  - **converterr** (Rust, single binary, arr-style UI, webhook + scan, ffprobe verify + atomic rename, RescanSeries/RescanMovie) is almost exactly cdarr's concept.
+  - **transcodarr** (Python/Postgres, direct-play target, subtitle fetching, arr path update + Jellyfin refresh).
+  - **transcoderr** (Rust, push-only, YAML flows, remote workers, HW probing).
+  - **remuXcode** (Python/Svelte, HEVC/AV1 + DV handling, language-based track stripping).
+
+  None of them plans the *minimal* operation per stream (most re-encode whatever matches a codec rule), none covers **Plex** refresh, and none documents a rollback path.
+- **Arr APIs:** Sonarr v4 is current stable, and Sonarr **v5** entered beta in Oct 2026 with a parallel `/api/v5` (v3 still routable, deprecation planned) and OIDC auth. Radarr is on **v6**; reportedly 6.0 removed Basic auth. Other clients are already adding v5 support (e.g. `golift.io/starr`), so v3's own arr client should negotiate v3/v5 from the start.
+- **Direct-play reality in 2026:** H.264 8-bit SDR + AAC in MP4 is still the only format that plays everywhere.
+  - Firefox: no HEVC.
+  - Chrome: HEVC only with hardware decode (and on Windows only with the HEVC extension).
+  - AV1: good in browsers, inconsistent across Plex clients (e.g. no Apple TV hardware decode).
+  - Plex has had client regressions forcing HEVC/AV1 transcodes.
+
+  So the mission still holds. Support for newer codecs varies by client, version and even app update, so the only future-proof target is the universal baseline.
+- **ffmpeg builds:** jellyfin-ffmpeg (with the `tonemapx`/libplacebo patches) is packaged for Alpine, Arch and FreeBSD on x86_64, aarch64 and armv7. It's a good candidate to **pin** as the encoder instead of "whatever the distro ships".
+
+---
+
+## 9. Lessons → v3 design principles
+
+1. **Never lose a file.** Nothing is deleted until a new file exists **on the same filesystem**, has been verified, and has been atomically renamed into place. The original goes to a recycle bin with a retention period. Every step is a resumable state.
+2. **The check that decides "needs work" is the check that accepts the output.** If the output fails it, that's a hard failure with rollback, not a log line.
+3. **Do the least destructive thing that works:** retag (bitstream filter) < remux < audio-only < video re-encode. Never re-encode a stream that already complies.
+4. **Pin and test the toolchain.** Pin the ffmpeg build, test decisions as pure functions over recorded ffprobe JSON, and run golden integration tests that encode tiny generated clips in CI. Today's lab is the seed of that suite.
+5. **Run with no clicks, safe by default.** Webhook-driven, with scheduled reconciliation as a safety net. Auth on, and dry-run/report mode available from day one.
+6. **Every process declared, supervised and tested, on every arch.** s6 multi-process is fine; v1 ran nginx, fpm, worker and websockets that way for years. The packaging bugs came from *forgetting* services (v2 had no worker or scheduler) and from hard-coding x86_64. v3's image must have a smoke test in CI: boot the container and assert that every service is running and a tiny clip gets encoded end to end.
+7. **Be a good arr citizen.** Path mapping, API version negotiation (v3/v5), rescan after swap, and tracking arr file ids across upgrades.
+8. **Be proactive, not reactive.** Decide from the file and a profile, never from playback history. Playback history needs a server that has been running for a while and problems that have already happened, and it says nothing about clients you add later. The default profile targets the universal baseline so that any future client direct-plays.
+
+---
+
+## 10. The v3 plan
+
+### 10.1 Vision and positioning
+
+> **cdarr v3:** make every file in your arr library direct-play on any client, today's and tomorrow's, with the smallest possible change to each file, and never lose one.
+
+Four things set it apart from converterr, transcodarr and the rest:
+1. **Minimal-operation planner:** retag, remux and audio-only paths before any full encode. Most libraries need far less re-encoding than every other tool does.
+2. **Provable safety:** a verified swap, a recycle bin with one-click restore, and a per-file audit trail of the exact plan, command and before/after probe.
+3. **Explainable decisions:** every file shows *why* it does or doesn't need work, in plain language, and a dry-run report shows the whole library's plan before anything changes.
+4. **Arr-native, zero babysitting:** webhook + reconciliation, path mapping, rescan after swap, and it works the moment it's installed. No media-server history needed.
+
+### 10.2 Scope by milestone
+
+| Milestone | Contents | Size |
+|---|---|---|
+| **M0: Decide and seed** | Settle the open decisions (§10.11). Create the repo or branch layout. Commit the fixture-clip generator and a corpus of ffprobe JSONs from your real library (anonymised). Archive v1/v2 as tags. | S |
+| **M1: Engine and artisan CLI** | Fresh Laravel 13 app. `php artisan cdarr:probe`, `cdarr:plan`, `cdarr:run` on a single file or folder, plus `cdarr:report` as a **dry-run compatibility report** over a library (no changes made). Pure planner (plain PHP, no Eloquent) with Pest tests; executor with progress; verify and safe swap; golden tests over generated clips. The Docker image already exists at this stage (§10.3.1), so the encoder is tested inside it from day one. | M |
+| **M2: Service** | Encoder daemon with the persistent job state machine, crash recovery, concurrency, pause and cancel. Sonarr/Radarr webhooks (token-authenticated), scheduled reconciliation sync, rescan after swap, path mapping, API version negotiation. Auth from the starter kit. Minimal UI: Queue, History, Library, Settings, Events, with live progress via Inertia polling. | L |
+| **M3: Ship** | Multi-arch image (amd64 + arm64) on GHCR and Docker Hub, health endpoint, migration notes from v1 (including a **rescue scan for v1's hidden `.file` orphans**). Hardware encoding (VAAPI/QSV/NVENC, plus RKMPP/V4L2 for ARM boards as a stretch) with software fallback. Schedule windows (encode only at night). Media server "refresh this path" for Jellyfin/Emby/Plex. Optional Reverb for push updates. Public beta. | M |
+| **M4: Library quality** | Profile editor in the UI. Re-evaluate the library when a profile changes (via the plan hash in the `cdarr` tag). Priority rules (e.g. full encodes last, newest imports first). Space-savings and progress stats. Notifications (Apprise/webhooks). | M |
+| **M5: Extras** | Multi-version mode (add a `- 1080p H264` version next to a 4K original, which Plex and Jellyfin both support, instead of replacing it). Remote workers. OCR of image subs. *Optional, informational only:* a Jellyfin/Plex "recent transcodes" panel as a sanity check. It never drives decisions. | L |
+
+### 10.3 Architecture
+
+```mermaid
+flowchart LR
+  subgraph Sources
+    SW[Sonarr webhook] --> IN
+    RW[Radarr webhook] --> IN
+    SYNC[Scheduled arr sync] --> IN
+    UI[Manual / report] --> IN
+  end
+  IN[Intake & dedupe] --> PROBE[Probe<br/>ffprobe JSON → MediaInfo]
+  PROBE --> PLAN[Planner<br/>MediaInfo + Profile → Plan]
+  PLAN -->|no-op| DONE[(Done: compliant)]
+  PLAN --> Q[(Job queue<br/>SQLite)]
+  Q --> EXEC[Executor<br/>ffmpeg supervisor, HW/SW]
+  EXEC --> VERIFY[Verify<br/>re-probe + same compliance check + duration/stream sanity + optional decode test]
+  VERIFY -->|fail| ROLLBACK[Rollback: delete temp, mark failed]
+  VERIFY -->|ok| SWAP[Safe swap<br/>same-FS temp → atomic rename → original to recycle bin]
+  SWAP --> NOTIFY[Notify<br/>arr rescan/rename · media-server refresh · notifications]
+```
+
+Components:
+
+- **Probe:** runs ffprobe and normalises its output into a typed `MediaInfo` (streams, dispositions, titles, colour, HDR/DV, field order, SAR/DAR, faststart). Faststart is read from the MP4 box headers directly; no `-v trace` scan is needed.
+- **Profiles:** declarative YAML/JSON, versioned, and editable in the UI later. Built-ins:
+  - `universal`: v2's checklist, corrected.
+  - `modern-tv`: HEVC/HDR10 allowed, EAC3 5.1 allowed.
+  - `custom`.
+- **Planner:** a *pure function* `Plan(MediaInfo, Profile) → Plan`.
+  - Each stream gets an action: `copy`, `copy+bsf` (retag), `transcode(params)` or `drop`.
+  - Each container gets `keep` or `remux`.
+  - Every decision is recorded with a human-readable reason ("audio #1 EAC3 5.1 → AAC 2.0: profile requires ≤2ch"). That reason feeds the UI and the event log.
+- **Executor:**
+  - builds argv from the plan and supervises ffmpeg with `-progress pipe:`;
+  - throttles progress writes, cancels by signalling the ffmpeg process, and limits concurrency;
+  - picks an encoder (HW probe at boot via a 1-second test encode, with software fallback on failure).
+- **Verify:** re-probe the output and run `Profile.Accepts(MediaInfo)`, the **same code** the planner uses. Also check:
+  - duration within ±0.5 s or 0.1%;
+  - expected stream count and languages;
+  - size above a minimum;
+  - optionally, `ffmpeg -v error -i out -f null -` on a few seeks.
+- **Swap:** see §10.5.
+- **Integrations:** arr client (v3/v5), media-server clients. All have **path mapping** (arr path ↔ cdarr path).
+- **Store:** SQLite with tables:
+  - `items` (arr ids, path, last probe hash);
+  - `probes` (JSON blob plus extracted columns);
+  - `jobs` (state machine);
+  - `job_events` (append-only rows, not a rewritten text blob);
+  - `settings`;
+  - `users` / `api_keys`.
+
+### 10.3.1 Laravel implementation
+
+**Stack**
+- Laravel 13 on PHP 8.5, Inertia v3 + Vue 3 + TypeScript + Tailwind, started from the **official Vue starter kit**. It brings auth (and passkeys) for free, so "auth on by default" costs nothing; strip the teams screens.
+- Pest for tests and Pint for formatting, carried over from v2.
+- SQLite in `/config` with WAL mode and `busy_timeout` set. Several processes write to it at once: web, worker, encoder and scheduler.
+- Postgres/MySQL stay possible (keep migrations portable, unlike v2's FK ordering), but SQLite is the default.
+
+**Container: s6 services on `ghcr.io/linuxserver/baseimage-alpine-nginx:3.24`**
+
+The base image already supervises nginx and php-fpm 8.5 and handles PUID/PGID (`abc` user, `lsiown`). It's multi-arch, and linuxserver's own Laravel images (e.g. speedtest-tracker) use exactly this pattern. cdarr adds:
+
+| s6 service | Type | Command | Purpose |
+|---|---|---|---|
+| `init-cdarr` | oneshot | create `/config/{database.sqlite,app.key,logs}`, symlink storage into `/config`, `artisan migrate --force`, `optimize` | first boot and upgrades |
+| `svc-cdarr-worker` | longrun | `artisan queue:work --queue=default,probe --tries=3` | light jobs: webhook intake, probe, arr sync, notifications, media-server refresh |
+| `svc-cdarr-encoder` | longrun | `artisan cdarr:encoder` | the encode daemon (see below) |
+| `svc-cdarr-scheduler` | longrun | `artisan schedule:work` | reconciliation sync, recycle-bin cleanup, recovery checks |
+| `svc-cdarr-reverb` | longrun (optional, M3) | `artisan reverb:start` | push updates; nginx proxies `/app` to it |
+
+All of them depend on `init-cdarr`. Building with `docker buildx --platform linux/amd64,linux/arm64` on the linuxserver base fixes v1/v2's ARM bug.
+
+ffmpeg: install **jellyfin-ffmpeg** from Alpine community (packaged for x86_64, aarch64 and armv7; confirm it's in 3.24) and point `CDARR_FFMPEG`/`CDARR_FFPROBE` at it. Pin the version in the Dockerfile, and only bump it through a PR that runs the golden tests.
+
+**Why encodes don't go through `queue:work`**
+
+Encodes are hours long, and they need to be pausable, cancellable, limited to schedule windows, prioritised and recoverable. `queue:work` is a poor fit for that:
+- The database queue's `retry_after` (default 90 s) re-dispatches a job that is *still running*. A second worker then runs it in parallel, or with `tries=1` it's marked failed with `MaxAttemptsExceededException` while ffmpeg is still busy **[web]**. Raising `retry_after` to hours works, but then a genuinely crashed job waits hours before it's retried.
+- Schedule windows and pause turn into "release the job back with a delay" hacks.
+- Cancel requires out-of-band signalling anyway.
+
+So encodes get their own table and a small daemon:
+- `encode_jobs` holds the state machine: `queued → preflight → encoding → verifying → swapping → notifying → done | failed | cancelled`. It also stores `claimed_by`, `heartbeat_at`, `pid`, `priority` and the plan JSON.
+- `artisan cdarr:encoder` loops:
+  1. if it's outside the schedule window or paused, sleep;
+  2. otherwise atomically claim the next job (`UPDATE … WHERE state='queued' ORDER BY priority, id LIMIT 1 RETURNING`);
+  3. run it, heartbeating every few seconds.
+
+  Concurrency N (setting, default 1) is N running `Process::start()` handles in the same loop. One daemon, so no s6 instance templating is needed.
+- **Progress:** ffmpeg `-progress pipe:1`, parsed in the loop. Write `progress`, `fps`, `speed` and `eta` to the job row at most once per second (no growing log blob). Meaningful lines go to `job_events` rows.
+- **Cancel / pause:** the UI sets `cancel_requested`. The loop sees it on its next tick and calls `$process->signal(SIGTERM)` on the `InvokedProcess`, then cleans up the temp file. Pause stops claiming new jobs; optionally it also SIGSTOPs/SIGCONTs the running ffmpeg.
+- **Crash recovery:** on daemon start, any job in a non-terminal state whose heartbeat is stale gets reconciled with the files on disk:
+  - `encoding`/`verifying` → delete `.cdarr-tmp-*` and requeue;
+  - `swapping` → finish or roll back the swap, based on what exists (§10.5 step 6).
+
+  This also covers s6 sending SIGTERM/SIGKILL on container stop, so no graceful-shutdown heroics are needed.
+- Light jobs (probe, sync, notify) stay ordinary Laravel queued jobs. They're short, so the default `retry_after` is fine. Give them `ShouldBeUnique` keyed by file to avoid duplicate probes.
+
+**Live updates**
+- **M2:** Inertia v3 polling with partial reloads on the Queue page. It's cheap because the encoder already writes progress once per second.
+- **M3 (optional):** Reverb + Echo for push. That brings back v1's websocket feel, using first-party tooling instead of `beyondcode/laravel-websockets`.
+
+**Code layout (suggested)**
+```
+app/
+  Domain/Media/        MediaInfo, Stream DTOs (readonly), ProbeParser (ffprobe JSON → MediaInfo)
+  Domain/Profiles/     Profile, UniversalProfile, ModernTvProfile, Accepts() + reasons
+  Domain/Planning/     Planner (pure), Plan, StreamAction enums, FfmpegCommandBuilder (Plan → argv)
+  Domain/Encoding/     EncoderDaemon, JobRunner, ProgressParser, Verifier, SafeSwap, Recovery
+  Integrations/Arr/    ArrClient interface, SonarrClient, RadarrClient (v3/v5 negotiation), webhook payload DTOs
+  Integrations/MediaServers/  Jellyfin, Emby, Plex refreshers
+  Http/Controllers/    Webhook (api, token auth), Inertia pages
+  Jobs/                ProbeFile, SyncSonarr, SyncRadarr, NotifyArr, RefreshMediaServer
+  Console/Commands/    cdarr:probe|plan|run|report|encoder|rescue-v1
+resources/js/          Vue pages/components (port v2's sidebar/toolbar/page components)
+docker/root/etc/s6-overlay/s6-rc.d/…   init-cdarr, svc-cdarr-*
+testdata/              gen.sh (clip recipes), probes/*.json fixtures
+```
+- For the arr clients, either keep v2's small hand-rolled SDK pattern (Laravel HTTP client + resources) or use **Saloon**. Both are fine; a hand-rolled client keeps dependencies down.
+- The `Domain/*` classes don't touch Eloquent, the filesystem or processes, except through small injected interfaces. That keeps the planner and profiles testable as pure PHP, and it's where most of the correctness lives.
+
+**What to reuse from v2**
+
+Port v2's code selectively into the new skeleton rather than upgrading the v2 branch from Laravel 10 to 13:
+- **Vue:** layout and components (`MasterLayout`, `SideMenu*`, `PageToolbar*`, `NavBar`, `FormInputText`), the infinite-scroll composable, and the settings test-connection flow.
+- **PHP:** the analysis logic from `AnalyzeFile`, corrected and moved into `ProbeParser`; the `playable` rules, which become `UniversalProfile`; the arr SDK structure; and the HDR filter chain.
+
+### 10.4 Planner rules: the corrected `universal` profile
+
+**Video**
+- Accept H.264 High ≤ L4.1, 8-bit 4:2:0, ≤ 1080p, SDR, progressive, square pixels, CFR.
+- If everything is fine except colour tags → `copy+bsf` (h264_metadata) **[verified works]**.
+- **Unspecified colour on HD content:** default to "assume bt709 and tag it" instead of a full re-encode. Configurable.
+- Re-encode only when the codec, profile, level, bit depth, resolution, HDR, interlacing or SAR actually require it.
+- Use v1's Melton-style VBV ladder by output resolution (configurable), not a flat 5 Mbps.
+- Make the frame-rate cap profile-driven. Default: keep 50/60 fps and raise the level to 4.2 for 1080p60, rather than halving motion.
+
+**Interlace**
+- `field_order` `progressive` → not interlaced; `tt/bb/tb/bt` → interlaced.
+- Missing → run idet over N frames spread through the file. Parse the **last "Multi frame detection" line** and decide by ratio, e.g. (TFF+BFF) / (TFF+BFF+Prog) > 0.5. Deinterlace with `bwdif`.
+
+**Anamorphic**
+- `scale=trunc(iw*sar/2)*2:ih,setsar=1` **[verified]**.
+
+**HDR**
+- HDR10/HLG → tonemap when the profile requires SDR. Use the verified zscale chain, or `tonemapx`/libplacebo when available.
+- Dolby Vision profile 5 has no HDR10 base layer, so it must be tonemapped with libplacebo. Treat it as a separate test case.
+- Profiles 7/8 → use the HDR10 base layer.
+- For `modern-tv`, keep HDR10 and strip DV RPU only if the profile asks for it.
+
+**Audio**
+- Choose the **main** track per language with these rules, in order:
+  1. skip `disposition.comment` / `visual_impaired` / `hearing_impaired`, and titles matching `/comment|commentary|director|description/i`;
+  2. prefer `disposition.default`;
+  3. prefer the most channels.
+- Output AAC-LC 2.0 48 kHz (v2's values). With `keep_surround: true`, also keep the original surround track (or EAC3) as a second track for capable TVs.
+- Copy rather than re-encode when the track is already compliant.
+
+**Subtitles**
+- Text subs (SRT/ASS/WebVTT) → `mov_text` in MP4, or extract to sidecar `.srt` (configurable, default sidecar). Sidecars keep the MP4 maximally compatible, and Plex and Jellyfin both read them.
+- **Forced** subs are always preserved: as a sidecar named `.forced.srt`, or burned in when the profile says so.
+- Image subs (PGS/VobSub): extract to `.sup` sidecar or drop. OCR is a later option.
+
+**Chapters**
+- Keep them (MP4 supports chapters). v2 dropped them for no strong reason.
+
+**Container**
+- MP4 + faststart.
+- `+cdarr` metadata, using a structured tag such as `cdarr=<version>;<profile>;<plan-hash>`, which makes re-evaluation possible when the profile changes.
+
+### 10.5 Safe-swap protocol (the thing v1 and v2 got wrong)
+
+1. **Pre-flight:**
+   - the source still exists and its size/mtime match the probe;
+   - free space on the *target filesystem* ≥ estimated output size × 1.2;
+   - the source isn't being written to (size stable across two checks a few seconds apart);
+   - optionally, ask the media server whether the item is currently playing and defer if so.
+2. Write the output to `<same dir>/.cdarr-tmp-<jobid>.<ext>`: same filesystem, hidden from scanners, and rename is atomic.
+3. **Verify** (see above). On failure: delete the temp file, mark the job failed, leave the original untouched.
+4. Move the original to the recycle bin with `rename` on the same filesystem (`<library root>/.cdarr-recycle/<date>/…`). Use a configurable location, a retention period, and an optional "delete immediately".
+5. Atomically rename temp → final name. If the extension changed and a file with the final name already exists, abort with a conflict.
+6. Record everything in `jobs` (original path, recycle path, final path, before/after probe) so the swap can be resumed or reversed after a crash. On boot, scan for `.cdarr-tmp-*` and run the recovery logic.
+7. **Notify:**
+   - arr `RescanMovie`/`RescanSeries`; optionally `RenameFiles` if the user's naming includes codec tokens;
+   - re-fetch the arr's file id for this item;
+   - media server: refresh that specific path.
+8. A **"restore original"** button in History for anything still in the recycle bin.
+
+There's no "hide the file while it waits" step like v1's. The original stays visible and playable until the atomic swap, which avoids the arr-thinks-it's-missing problem completely.
+
+### 10.6 Arr integration
+
+- **Webhooks:**
+  - `POST /api/v1/webhook/{sonarr|radarr}?apikey=…`, or the header variant.
+  - Handle `Test` (reply OK), `Download` (including `isUpgrade`), `Rename`, and `MovieFileDelete`/`EpisodeFileDelete`.
+  - Show the exact URL with a copy button in the settings UI; a wrong path was the #1 support issue for v1.
+- **Reconciliation sync:** scheduled (default every 6 h), paged, and running in the background, never inside a request. It **upserts** items, detects changed file ids and paths after upgrades, and removes items deleted from the arr.
+- **API negotiation:** read `/api` and `system/status`, then choose v5 when offered and v3 otherwise. Accept any major version ≥ 3 instead of v2's `startsWith('3')`.
+- **Path mapping:** a table of `arr path prefix → cdarr path prefix`. Validate on save by checking that a sample file from the arr exists locally. This alone would have explained many "not working" reports.
+- **Never fight the arr:** if an item is being imported or upgraded (it's in the arr's queue), defer it.
+
+### 10.7 Media-server integration
+
+- **M3:** "refresh this path" for Jellyfin/Emby (`/Library/Media/Updated`) and Plex (partial scan of the folder), so the new file shows up immediately.
+- **Optionally,** ask the media server whether an item is currently playing before swapping it (§10.5, pre-flight).
+- **Deliberately not a decision input:** session and transcode-reason data (Jellyfin `/Sessions`, Plex `/status/sessions`). It's reactive (the server must have run for a while and problems must already have happened) and blind to clients added later. It may appear in M5 as an informational panel, nothing more.
+
+### 10.8 UI
+
+Keep the arr look from v2: left sidebar, toolbar, tables. Pages:
+- **Activity:** queue with live progress (Inertia polling in M2, Reverb push optional in M3), and history with restore.
+- **Library:** movies and series, each item showing compliance status, the planned action and its *reasons*.
+- **Report:** dry-run compatibility summary, e.g. "412 files: 300 OK, 80 remux-only, 25 audio-only, 7 full encode; est. 3h20m".
+- **Settings:** General/Auth, Sonarr, Radarr, Media servers, Profiles, Paths, Schedule, Hardware, Notifications.
+- **System:** Status, Events, Logs, Backup, Updates.
+
+Add a first-run wizard: create the admin user → connect arrs (test) → path mapping check → choose a profile → run a report.
+
+### 10.9 Security and ops
+
+- **Auth on by default:** a local admin created in the first-run wizard, plus an API key for webhooks and automation. Optionally trust a reverse-proxy header and support OIDC later, matching the arrs' direction.
+- Secrets are never sent back to the browser (masked fields). No debug routes in release builds. CSRF protection.
+- Health endpoint and Prometheus metrics (optional).
+- **Release flow:** semver tags → multi-arch images on Docker Hub (`jbreuer95/cdarr`, keeping the existing name) and GHCR → GitHub Releases with a changelog.
+
+### 10.9.1 Container interface: mirror linuxserver.io Sonarr/Radarr
+
+v1 deliberately copied the linuxserver.io arr images so cdarr would feel familiar to anyone running Sonarr or Radarr. v3 keeps that as a hard requirement: *internally different, externally the same.* Building on `ghcr.io/linuxserver/baseimage-alpine-nginx` gives most of it for free, with the same init banner, `abc` user and `lsiown` behaviour as the arr containers.
+
+| Aspect | linuxserver Sonarr/Radarr | cdarr v3 |
+|---|---|---|
+| User/group | `PUID`, `PGID` | same (from the base image) |
+| Timezone | `TZ` | same |
+| Umask | `UMASK` (optional) | same (from the base image). This matters because cdarr *creates* media files. |
+| Secrets from files | `FILE__VAR=/run/secrets/...` | same (from the base image) |
+| Docker mods | `DOCKER_MODS` | same (from the base image) |
+| App state | `/config` | `/config`: `database.sqlite`, `app.key`, `logs/` |
+| Media | `/tv` (Sonarr), `/movies` (Radarr), `/downloads`, or a TRaSH-style `/data` | **No fixed paths.** Docs say "mount your media at the same container path as Sonarr/Radarr do". Then no path mapping is needed, and the path-mapping setting is only for setups that differ. Examples show `/tv` + `/movies` (like v1) and a `/data` variant. |
+| Port | 8989 / 7878 | **5656** (kept from v1) |
+| Logs | stdout + `/config/logs/*.txt` | stdout + `/config/logs/cdarr.log` (rotating) |
+| Health | `GET /ping` → `{"status":"OK"}` | the same `/ping` contract, so the arr tooling and health checks people already use just work |
+| Auth | forms login required since v4, API key in Settings → General | same model: first-run login setup, API key and copyable webhook URLs shown in Settings → General |
+| GPU | `--device /dev/dri` (like the linuxserver Jellyfin image) | same for VAAPI/QSV; NVIDIA via `runtime: nvidia` + `NVIDIA_VISIBLE_DEVICES` |
+| Tags | `latest`, version tags, `develop` | same scheme |
+| README | Application Setup / Usage (compose + cli) / Parameters table / Env from files / Umask / User-Group IDs / Updating | same section structure |
+
+The README example should read exactly like the linuxserver ones:
+
+```yaml
+services:
+  cdarr:
+    image: jbreuer95/cdarr:latest
+    container_name: cdarr
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Etc/UTC
+    volumes:
+      - /path/to/cdarr/config:/config
+      - /path/to/tv:/tv          # same container path as in Sonarr
+      - /path/to/movies:/movies  # same container path as in Radarr
+    # devices:
+    #   - /dev/dri:/dev/dri      # optional: Intel/AMD hardware encoding
+    ports:
+      - 5656:5656
+    restart: unless-stopped
+```
+
+The UI follows the same principle: v2 already copied the arr layout (left sidebar, toolbar, Settings and System sections), and v3 keeps those page names and their order.
+
+### 10.10 Testing strategy
+
+- **Tooling:** Pest throughout. `Http::fake()` for arr and media-server clients, `Process::fake()` for command-building tests, and real ffmpeg for golden tests.
+- **Container smoke test (CI, both arches):** build the image, boot it, wait for `/ping`, and assert that every s6 service is up (web, worker, encoder, scheduler). Then drop a generated clip in a mounted folder, trigger `cdarr:run` or a fake webhook, and assert the output passes. This one test would have caught v2's missing worker and v1's ARM bug.
+- **Planner unit tests:** table-driven over a corpus of ffprobe JSON fixtures (synthetic, plus anonymised samples from your library). Each fixture has the expected plan and reasons. This is where 90% of correctness lives.
+- **Golden encode tests:** a script generates tiny clips (Appendix A) covering SDR, untagged colour, interlaced, anamorphic, HDR10, 12-bit, 60 fps, commentary track, forced subs, cover-art stream, VFR, and odd dimensions. CI runs plan → execute → verify and asserts that **every output passes the profile's own `Accepts()`**. v2 would have been caught on day one.
+- **ffmpeg matrix:** run the golden tests against the pinned build plus the latest release, so upgrades can't break things silently.
+- **Contract tests for the arrs:** recorded webhook payloads and API responses for Sonarr v4/v5 and Radarr v5/v6. An optional nightly job runs real containers (like v2's compose file) for an end-to-end import → encode → rescan loop.
+- **Chaos tests for swap:** kill the process at every state, fill the disk, lock the file, and assert there's no data loss and recovery completes.
+
+### 10.11 Open decisions (need your call)
+
+| # | Decision | Options | My recommendation |
+|---|---|---|---|
+| D1 | **Language/stack** | *Decided:* PHP + Laravel + Vue, s6 multi-process | **Laravel 13 / PHP 8.5 / Inertia v3 + Vue 3 (TS) on `linuxserver/baseimage-alpine-nginx`**, with the services in §10.3.1. If you want something different within PHP, the one alternative worth a look is FrankenPHP (Caddy + PHP in one process) replacing nginx + fpm. It's optional and doesn't change the rest of the plan; the linuxserver base is the better fit for the "looks like the arr containers" goal (§10.9.1). |
+| D2 | **Fresh repo or a new branch here** | new branch `v3` here with v1/v2 tagged; or a new repo | **Same repo, `v3` branch, later the default.** Keeps the stars and Docker Hub name, and the history tells the story. |
+| D3 | **Default action** | replace (with recycle bin) vs. add alongside as a second version | **Replace + recycle bin** by default (the original cdarr behaviour, arr-friendly). Alongside as an opt-in in M5. |
+| D4 | **Default profile** | `universal` (H.264 SDR 1080p AAC 2.0) vs. `modern-tv` | **`universal`**, because it's the only target that's safe for clients you don't own yet. `modern-tv` stays an explicit opt-in for people who knowingly trade compatibility for quality or space. |
+| D5 | **Subtitles default** | sidecar `.srt` vs. embedded `mov_text` vs. drop | **Sidecar** (most compatible), and forced subs always kept. |
+| D6 | **Scope of media servers** | Jellyfin only first vs. Jellyfin + Plex + Emby | **Jellyfin first** (your v2 compose used it; open API), Plex second, Emby comes cheaply with Jellyfin. |
+| D7 | **What to do about v1 now** | hotfix the delete bug (requires fixing the Dockerfile's HandBrake install) vs. a README warning plus a deprecation notice | **README warning now** ("may delete originals if an encode fails; v3 coming") plus pin the Docker Hub description. A hotfix only if people still use it. |
+| D8 | **Personal tool or community project** | Affects docs, telemetry, issue templates, release cadence | Your call. The plan works either way, but "community" makes M3's polish (wizard, docs, multi-arch) mandatory. |
+
+### 10.12 Risks
+
+- **Crowded space:** differentiate on safety, minimal operations and explainability, and ship the dry-run report early because it's useful on its own.
+- **Media edge cases** (DV P5, VFR anime, broken timestamps, 4K→1080p subtitle positioning): the fixture corpus plus "failed safely, original untouched" makes these annoying rather than catastrophic.
+- **Hardware encoding variance:** always keep the software path, and probe at boot.
+- **Arr API churn** (v3 → v5): isolate it behind one client interface and negotiate the version.
+- **Your time:** M1 alone (engine + CLI + report) is already a useful, shippable tool. Each milestone ends in something usable.
+
+### 10.13 Immediate next steps
+
+1. Decide D2–D8 (D7 matters most; D1 is settled).
+2. Add a warning to the v1 README and Docker Hub description about the delete-on-failure bug.
+3. Close or retarget the stale issues: #4 (cause found: ARM), PR #5 (v2 superseded by v3).
+4. Delete the `unrelated` branch (personal scripts).
+5. M0: commit the clip generator from Appendix A as `testdata/gen.sh`. Collect ~50 anonymised ffprobe JSONs from your real library: `ffprobe -v error -print_format json -show_format -show_streams FILE`, with paths and titles stripped.
+6. Start M1 with the planner and its tests, before any UI.
+
+---
+
+## Appendix A: test-clip recipes (ffmpeg lavfi)
+
+```bash
+# 720p SDR H.264 + AAC in MKV (untagged colour)
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i sine=frequency=440:sample_rate=48000 \
+  -t 4 -c:v libx264 -pix_fmt yuv420p -c:a aac -ac 2 sdr.mkv
+# 1080i interlaced (field_order=tb)
+ffmpeg -f lavfi -i testsrc2=size=1920x1080:rate=25 -t 4 -vf "tinterlace=mode=interleave_top,setfield=tff" \
+  -c:v libx264 -flags +ilme+ildct -x264opts tff=1 interlaced.mkv
+# PAL anamorphic (SAR 16:11 → odd width when squared)
+ffmpeg -f lavfi -i testsrc2=size=720x576:rate=25 -t 4 -vf setsar=16/11 -c:v libx264 anamorphic.mkv
+# 4K HDR10 HEVC 10-bit
+ffmpeg -f lavfi -i testsrc2=size=3840x2160:rate=24 -t 2 -c:v libx265 -pix_fmt yuv420p10le \
+  -x265-params "colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc" hdr10.mkv
+# 12-bit HEVC
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=25 -t 2 -c:v libx265 -pix_fmt yuv420p12le 12bit.mkv
+# No field_order at all (MPEG-4 Part 2 in AVI)
+ffmpeg -f lavfi -i testsrc=size=1280x720:rate=25 -t 4 -c:v mpeg4 -q:v 3 nofield.avi
+# Main 5.1 + stereo commentary, both English
+ffmpeg -f lavfi -i testsrc2=size=1280x720:rate=25 -f lavfi -i "sine=440:sample_rate=48000" -f lavfi -i "sine=880:sample_rate=48000" \
+  -t 3 -map 0 -map 1 -map 2 -c:v libx264 -c:a:0 ac3 -ac:a:0 6 -c:a:1 aac -ac:a:1 2 \
+  -metadata:s:a:0 language=eng -metadata:s:a:0 title="Main 5.1" \
+  -metadata:s:a:1 language=eng -metadata:s:a:1 title="Director commentary" -disposition:a:0 default film.mkv
+```
+
+Still to add: forced subtitle track, PGS track, cover-art (mjpeg attached_pic) stream, 60 fps, VFR, DV profile 5/8 sample (needs a real file), and a truncated/corrupt file.
+
+## Appendix B: key file references
+
+**v1 (`master`)**
+- `app/Http/Controllers/WebhookController.php`: webhook intake, hide-by-dot, AWS/local dispatch.
+- `app/Jobs/TranscodeVideo.php`: HandBrake command, Melton ladder (`getEncoderLevel`, `getEncoderBitrate`), unchecked delete (lines ~82–97).
+- `app/Jobs/TranscodeVideoAWS.php`: S3 upload → MediaConvert → download; infinite poll loop (~264–276).
+- `Dockerfile`, `docker/root/etc/services.d/*`: s6 services; amd64-only s6 tarball; HandBrake from edge/testing.
+
+**v2 (`origin/feature/v2`)**
+- `app/Jobs/AnalyzeFile.php`: probe and detection (`detectInterlaced`, `getAnamorphic`, `getVideoRange`, `getBitDepth`, `detectFastStart`).
+- `app/Jobs/EncodeVideo.php`: `buildCommand`, `filterAudioStreams`, tmp + delete + move.
+- `app/Models/VideoFile.php`: `playable`, `isColorSpaceBT709`, `status` (jobs-table scan).
+- `app/SDK/{Radarr,Sonarr}`, `app/Jobs/Sync{Radarr,Sonarr}.php`: arr clients and sync.
+- `app/Http/Controllers/{Radarr,Sonarr}Controller.php`: settings and test (Sonarr `startsWith('3')`).
+- `docker/etc/s6-overlay/s6-rc.d/*`: only nginx, php and permissions services.
+
+**Side branches**
+- `origin/feature/handrake` `a3e2c40`: `EncodeVideoHandBrake.php` (remux + HandBrake POC).
+- `origin/feature/hls` `e9c9ac0`: `Debug.php` (HLS ladder POC).
+
+## Sources (web)
+
+- Tdarr / Unmanic / FileFlows comparisons: [sumguy.com: Unmanic vs Tdarr](https://sumguy.com/unmanic-vs-tdarr/), [Big Iron: 2026 homelab media stack](https://www.bigiron.cc/guides/the-2026-homelab-media-stack-every-layer), [AlternativeTo: Tdarr](https://alternativeto.net/software/tdarr), [LibHunt: FileFlows vs Tdarr](https://www.libhunt.com/compare-FileFlows-vs-Tdarr)
+- Newer arr-native tools: [converterr](https://github.com/teopost/converterr), [transcodarr](https://github.com/reedylab/transcodarr), [transcoderr](https://github.com/seanbarzilay/transcoderr), [remuXcode](https://github.com/sirjmann92/remuXcode), [Radarr-Sonarr-Transcoder](https://github.com/Invertee/Radarr-Sonarr-Transcoder), [h265_converter](https://github.com/vefilippo/h265_converter)
+- Sonarr: [v5 beta announcement (forums)](https://forums.sonarr.tv/t/sonarr-v5-beta/41099), [ETTAYEB: Sonarr v5 beta and OIDC](https://ettayeb.fr/en/selfhosted/sonarr-v5-beta-oidc-2026/), [golift/starr: Sonarr v5 client PR](https://github.com/golift/starr/pull/213), [Servarr wiki: custom scripts](https://wiki.servarr.com/en/sonarr/custom-scripts), [Sonarr v4 FAQ](https://wiki.servarr.com/sonarr/faq-v4)
+- Radarr v6: [claytono/infra PR #3372 (v6 notes)](https://github.com/claytono/infra/pull/3372), [whatsnew.fyi: Radarr](https://whatsnew.fyi/product/radarr)
+- Direct-play landscape: [Jellyfin codec support](https://jellyfin.org/docs/general/clients/codec-support/), [jellyfin-web #7651 (Chrome MKV)](https://github.com/jellyfin/jellyfin-web/issues/7651), [Plex forum: AV1 direct stream](https://forums.plex.tv/t/av1-video-direct-stream-support/943462), [Plex forum: Onn 4K Pro HEVC/AV1 regression](https://forums.plex.tv/t/av1-and-hevc-hardware-decoding-no-longer-works-on-onn-4k-pro-after-plex-10-30-6-update/932425)
+- ffmpeg builds: [Alpine jellyfin-ffmpeg (aarch64)](https://pkgs.alpinelinux.org/package/v3.22/community/aarch64/jellyfin-ffmpeg), [FreeBSD jellyfin-ffmpeg7 (tonemapx)](https://www.freshports.org/multimedia/jellyfin-ffmpeg7/)
+- Laravel / stack: [Laravel 13 release notes](https://laravel.com/docs/13.x/releases.md), [Laravel 13 released (Laravel News)](https://laravel-news.com/laravel-13-released), [Laravel March product updates (starter kits, Inertia v3)](https://laravel.com/blog/laravel-march-product-updates), [linuxserver/docker-baseimage-alpine-nginx](https://github.com/linuxserver/docker-baseimage-alpine-nginx), [linuxserver/docker-speedtest-tracker (Laravel on that base)](https://github.com/linuxserver/docker-speedtest-tracker)
+- Queue `retry_after` pitfall: [Laravel 13 queues docs](https://laravel.com/docs/13.x/queues.md), [Hackernoon: A Series of Unfortunate Jobs](https://hackernoon.com/a-series-of-unfortunate-jobs-6-gotchas), [Laracasts: MaxAttemptsExceededException](https://laracasts.com/discuss/channels/laravel/maxattemptsexceededexception-job-has-been-attempted-too-many-times-or-run-too-long-the-job-may-have-previously-timed-out)
