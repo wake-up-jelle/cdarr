@@ -15,7 +15,6 @@ declare module 'vite/client' {
 declare module '@inertiajs/core' {
     export interface InertiaConfig {
         sharedPageProps: {
-            name: string;
             [key: string]: unknown;
         };
     }
