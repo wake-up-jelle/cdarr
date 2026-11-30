@@ -1,16 +1,39 @@
 # syntax=docker/dockerfile:1
 
-FROM ghcr.io/linuxserver/baseimage-alpine-nginx:3.24 AS base
+FROM ghcr.io/linuxserver/baseimage-alpine:3.24 AS base
 
 RUN \
   apk add --no-cache \
     jellyfin-ffmpeg=7.1.3_p5-r0 \
+    nginx \
+    php85 \
+    php85-ctype \
+    php85-curl \
     php85-dom \
+    php85-fileinfo \
+    php85-fpm \
+    php85-iconv \
+    php85-mbstring \
+    php85-openssl \
     php85-pcntl \
     php85-pdo_sqlite \
+    php85-phar \
     php85-posix \
-    php85-tokenizer && \
-  sed -i 's/^;clear_env = no/clear_env = no/' /etc/php85/php-fpm.d/www.conf && \
+    php85-session \
+    php85-simplexml \
+    php85-tokenizer \
+    php85-xml \
+    php85-xmlwriter \
+    php85-zip \
+    php85-zlib && \
+  sed -i \
+    -e 's/^user = nobody/user = abc/' \
+    -e 's/^group = nobody/group = abc/' \
+    -e 's/^;clear_env = no/clear_env = no/' \
+    -e 's/^;catch_workers_output = yes/catch_workers_output = yes/' \
+    -e 's/^;decorate_workers_output = no/decorate_workers_output = no/' \
+    /etc/php85/php-fpm.d/www.conf && \
+  sed -i 's#^;error_log = .*#error_log = /proc/self/fd/2#' /etc/php85/php-fpm.conf && \
   mkdir -p /home/abc && \
   usermod -d /home/abc abc
 
@@ -24,6 +47,8 @@ VOLUME /config
 FROM base AS build
 
 RUN apk add --no-cache nodejs npm
+
+COPY --from=composer/composer:2-bin /composer /usr/bin/composer
 
 WORKDIR /app
 
@@ -55,6 +80,7 @@ FROM base AS dev
 
 RUN \
   apk add --no-cache \
+    git \
     nodejs \
     npm \
     openssh-client \
@@ -64,4 +90,5 @@ RUN \
 
 ENV APP_ENV=local
 
+COPY --from=composer/composer:2-bin /composer /usr/bin/composer
 COPY docker/dev/root/ /

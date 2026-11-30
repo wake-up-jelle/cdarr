@@ -5,7 +5,7 @@ mkdir -p /config/log/cdarr
 
 if [[ ! -s /config/app.key ]]; then
     echo "**** generating application key in /config/app.key ****"
-    printf 'base64:%s' "$(openssl rand -base64 32)" > /config/app.key
+    printf 'base64:%s' "$(head -c 32 /dev/urandom | base64)" > /config/app.key
 fi
 
 touch /config/database.sqlite

@@ -9,13 +9,18 @@
 
 ## Development environment
 
-- Decide where Claude Code runs. The Boost MCP server only works inside the dev container.
 - Sandbox Sonarr and Radarr in the dev compose project.
 - GPU passthrough (`/dev/dri`) for hardware encoding.
 - Test clip generator (`testdata/gen.sh`).
 - CI: the kit's `tests.yml` runs on the host runner and its `composer setup` script still expects `.env`; run CI inside the dev image instead.
 
+## Logging (match Sonarr/Radarr)
+
+- System → Events: log entries in a separate SQLite file (`/config/logs.sqlite`) via a small Monolog handler, pruned on a schedule.
+- System → Log Files: list, view and download the daily files in `/config/log/cdarr/`.
+- Log level as a setting under Settings → General (default Info).
+- Encode output (ffmpeg command, progress, stderr) stored per job, not in the app log.
+
 ## Open decisions
 
-- Logging.
 - Encodes through the Laravel queue or a dedicated daemon.

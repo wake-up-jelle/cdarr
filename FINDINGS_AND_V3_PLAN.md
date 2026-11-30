@@ -33,7 +33,7 @@ Each claim below is tagged with how it was established:
 - **v3 recommendation:** a fresh build, not a v2 continuation. It reuses v2's *knowledge* (analysis fields, compliance checklist, tonemap chain, UI layout) but not its plumbing. The core pieces:
   1. **A pure decision engine.** It turns ffprobe JSON plus a target profile into the *smallest* operation that will do: retag, remux, audio-only, or full encode.
   2. **A paranoid safe-replace protocol.** Encode next to the source, verify the output against the same compliance check, swap atomically, keep the original in a recycle bin, then tell the arr to rescan.
-  3. **Laravel 13 + Inertia/Vue in a multi-arch s6 image**, built on linuxserver.io's maintained `baseimage-alpine-nginx` (nginx + PHP 8.5-fpm + s6 + PUID/PGID, amd64/arm64). Every process is declared as an s6 service: web, light queue worker, encoder daemon, scheduler.
+  3. **Laravel 13 + Inertia/Vue in a multi-arch s6 image**, built on linuxserver.io's maintained `baseimage-alpine` (s6 + PUID/PGID, amd64/arm64) with nginx + PHP 8.5-fpm on top. Every process is declared as an s6 service: web, light queue worker, encoder daemon, scheduler.
   4. **Proactive and client-agnostic:** every file is brought to a profile *before* anyone presses play. It doesn't depend on the media server running for a while, on transcoding problems already happening, or on which devices you own today. A client added next year still direct-plays.
 
 ---
@@ -420,9 +420,9 @@ Components:
 - SQLite in `/config` with WAL mode and `busy_timeout` set. Several processes write to it at once: web, worker, encoder and scheduler.
 - Postgres/MySQL stay possible (keep migrations portable, unlike v2's FK ordering), but SQLite is the default.
 
-**Container: s6 services on `ghcr.io/linuxserver/baseimage-alpine-nginx:3.24`**
+**Container: s6 services on `ghcr.io/linuxserver/baseimage-alpine:3.24`**
 
-The base image already supervises nginx and php-fpm 8.5 and handles PUID/PGID (`abc` user, `lsiown`). It's multi-arch, and linuxserver's own Laravel images (e.g. speedtest-tracker) use exactly this pattern. cdarr adds:
+The base image handles PUID/PGID (`abc` user, `lsiown`) and is multi-arch; it is the same base the Sonarr and Radarr images use. cdarr installs nginx and php-fpm 8.5 itself and keeps their config inside the image, so `/config` only holds what a user would migrate: `app.key`, `database.sqlite` and `log/`. (The `baseimage-alpine-nginx` variant was dropped because it copies nginx/php config, TLS keys and a webroot into `/config`, which suits a user-facing web server, not an app.) cdarr adds:
 
 | s6 service | Type | Command | Purpose |
 |---|---|---|---|
@@ -589,7 +589,7 @@ Add a first-run wizard: create the admin user → connect arrs (test) → path m
 
 ### 10.9.1 Container interface: mirror linuxserver.io Sonarr/Radarr
 
-v1 deliberately copied the linuxserver.io arr images so cdarr would feel familiar to anyone running Sonarr or Radarr. v3 keeps that as a hard requirement: *internally different, externally the same.* Building on `ghcr.io/linuxserver/baseimage-alpine-nginx` gives most of it for free, with the same init banner, `abc` user and `lsiown` behaviour as the arr containers.
+v1 deliberately copied the linuxserver.io arr images so cdarr would feel familiar to anyone running Sonarr or Radarr. v3 keeps that as a hard requirement: *internally different, externally the same.* Building on `ghcr.io/linuxserver/baseimage-alpine` gives most of it for free, with the same init banner, `abc` user and `lsiown` behaviour as the arr containers.
 
 | Aspect | linuxserver Sonarr/Radarr | cdarr v3 |
 |---|---|---|
@@ -657,7 +657,7 @@ The Docker image is part of what cdarr ships, so it lives with the code, and dev
 
 ```
 Dockerfile
-  base  ─ linuxserver baseimage-alpine-nginx + PHP extensions + pinned jellyfin-ffmpeg + s6 services
+  base  ─ linuxserver baseimage-alpine + nginx + php-fpm + PHP extensions + pinned jellyfin-ffmpeg + s6 services
   ├─ prod ─ COPY code, composer install --no-dev, npm build → the released image
   └─ dev  ─ + node, PCOV, ssh, sqlite; dev variants of the s6 services
 .devcontainer/
@@ -695,7 +695,7 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 
 | # | Decision | Options | My recommendation |
 |---|---|---|---|
-| D1 | **Language/stack** | *Decided:* PHP + Laravel + Vue, s6 multi-process | **Laravel 13 / PHP 8.5 / Inertia v3 + Vue 3 (TS) on `linuxserver/baseimage-alpine-nginx`**, with the services in §10.3.1. If you want something different within PHP, the one alternative worth a look is FrankenPHP (Caddy + PHP in one process) replacing nginx + fpm. It's optional and doesn't change the rest of the plan; the linuxserver base is the better fit for the "looks like the arr containers" goal (§10.9.1). |
+| D1 | **Language/stack** | *Decided:* PHP + Laravel + Vue, s6 multi-process | **Laravel 13 / PHP 8.5 / Inertia v3 + Vue 3 (TS) on `linuxserver/baseimage-alpine` + nginx/php-fpm**, with the services in §10.3.1. If you want something different within PHP, the one alternative worth a look is FrankenPHP (Caddy + PHP in one process) replacing nginx + fpm. It's optional and doesn't change the rest of the plan; the linuxserver base is the better fit for the "looks like the arr containers" goal (§10.9.1). |
 | D2 | **Fresh repo or a new branch here** | new branch `v3` here with v1/v2 tagged; or a new repo | **Same repo, `v3` branch, later the default.** Keeps the stars and Docker Hub name, and the history tells the story. |
 | D3 | **Default action** | replace (with recycle bin) vs. add alongside as a second version | **Replace + recycle bin** by default (the original cdarr behaviour, arr-friendly). Alongside as an opt-in in M5. |
 | D4 | **Default profile** | `universal` (H.264 SDR 1080p AAC 2.0) vs. `modern-tv` | **`universal`**, because it's the only target that's safe for clients you don't own yet. `modern-tv` stays an explicit opt-in for people who knowingly trade compatibility for quality or space. |

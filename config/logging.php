@@ -54,20 +54,20 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => ['single', 'stderr'],
+            'channels' => ['daily', 'stderr'],
             'ignore_exceptions' => false,
         ],
 
         'single' => [
             'driver' => 'single',
-            'path' => '/config/log/cdarr/cdarr.log',
+            'path' => storage_path('logs/laravel.log'),
             'level' => 'debug',
             'replace_placeholders' => true,
         ],
 
         'daily' => [
             'driver' => 'daily',
-            'path' => storage_path('logs/laravel.log'),
+            'path' => '/config/log/cdarr/cdarr.log',
             'level' => 'debug',
             'max_files' => 14,
             'replace_placeholders' => true,
