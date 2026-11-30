@@ -9,6 +9,7 @@
     "customizations": {
         "vscode": {
             "extensions": [
+                "anthropic.claude-code",
                 "laravel.vscode-laravel",
                 "bmewburn.vscode-intelephense-client",
                 "Vue.volar",
