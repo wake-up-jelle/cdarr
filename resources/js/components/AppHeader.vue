@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {
     faBars,
-    faGear,
     faRightFromBracket,
+    faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { Link, router } from '@inertiajs/vue3';
@@ -47,7 +47,7 @@ defineEmits<{
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
                     aria-label="Actions"
                 >
-                    <FontAwesomeIcon :icon="faGear" />
+                    <FontAwesomeIcon :icon="faUser" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="min-w-40">
                     <DropdownMenuItem as-child>
