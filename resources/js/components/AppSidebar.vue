@@ -1,23 +1,15 @@
 <script setup lang="ts">
-import { Link } from '@inertiajs/vue3';
 import { faGaugeHigh, faGears } from '@fortawesome/free-solid-svg-icons';
-import AppLogo from '@/components/AppLogo.vue';
-import NavMain from '@/components/NavMain.vue';
-import NavUser from '@/components/NavUser.vue';
-import {
-    Sidebar,
-    SidebarContent,
-    SidebarFooter,
-    SidebarHeader,
-    SidebarMenu,
-    SidebarMenuButton,
-    SidebarMenuItem,
-} from '@/components/ui/sidebar';
-import { dashboard } from '@/routes';
+import AppSidebarItem from '@/components/AppSidebarItem.vue';
+import { dashboard, settings } from '@/routes';
 import { edit as editGeneral } from '@/routes/settings/general';
 import type { NavItem } from '@/types';
 
-const mainNavItems: NavItem[] = [
+defineProps<{
+    isVisible: boolean;
+}>();
+
+const items: NavItem[] = [
     {
         title: 'Dashboard',
         href: dashboard(),
@@ -25,33 +17,19 @@ const mainNavItems: NavItem[] = [
     },
     {
         title: 'Settings',
-        href: editGeneral(),
+        href: settings(),
         icon: faGears,
+        children: [{ title: 'General', href: editGeneral() }],
     },
 ];
 </script>
 
 <template>
-    <Sidebar collapsible="icon" variant="inset">
-        <SidebarHeader>
-            <SidebarMenu>
-                <SidebarMenuItem>
-                    <SidebarMenuButton size="lg" as-child>
-                        <Link :href="dashboard()">
-                            <AppLogo />
-                        </Link>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            </SidebarMenu>
-        </SidebarHeader>
-
-        <SidebarContent>
-            <NavMain :items="mainNavItems" />
-        </SidebarContent>
-
-        <SidebarFooter>
-            <NavUser />
-        </SidebarFooter>
-    </Sidebar>
-    <slot />
+    <nav
+        class="fixed top-15 bottom-0 left-0 z-20 w-[210px] shrink-0 overflow-y-auto bg-sidebar transition-transform duration-300 ease-in-out md:static md:translate-x-0"
+        :class="isVisible ? 'translate-x-0' : '-translate-x-full'"
+        aria-label="Main"
+    >
+        <AppSidebarItem v-for="item in items" :key="item.title" :item="item" />
+    </nav>
 </template>

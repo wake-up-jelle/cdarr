@@ -71,6 +71,7 @@
     --color-warning: var(--warning);
     --color-danger: var(--danger);
     --color-info: var(--info);
+    --color-disabled: var(--disabled);
 }
 
 :root {
@@ -117,6 +118,7 @@
     --warning: #ffa500;
     --danger: #f05050;
     --info: #5d9cec;
+    --disabled: #999;
 }
 
 .dark {

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { Head } from '@inertiajs/vue3';
+import PageContentBody from '@/components/PageContentBody.vue';
 </script>
 
 <template>
     <Head title="Dashboard" />
 
-    <div class="p-4">
-        <h1 class="text-xl font-semibold">Dashboard</h1>
-    </div>
+    <PageContentBody>
+        <h1 class="text-xl">Dashboard</h1>
+    </PageContentBody>
 </template>
