@@ -7,6 +7,22 @@ Each claim below is tagged with how it was established:
 - **[code]**: I read it in the source but didn't run it.
 - **[web]**: from a web source (listed at the end). Treat these as indicative.
 
+## Status: AI-generated proposal, not a decided plan
+
+**This document was written almost entirely by an AI assistant (Claude).** The investigation, the competitor research, the design and the recommendations are its work. The owner reviewed only the parts listed below. The confident tone ("cdarr does X", "the planner must Y") is a writing style, not a record of decisions.
+
+**Confirmed by the owner so far:**
+- Stack: PHP + Laravel + Vue (Inertia), several processes under s6-overlay (§10.3.1).
+- Container: mirrors the linuxserver.io Sonarr/Radarr images (`abc` user, PUID/PGID, `/config`). `/config` holds only what a user would migrate: `app.key`, `database.sqlite` and `log/`.
+- Proactive, not reactive: decide from the file and a profile, never from playback or transcode history (§9.8).
+- v3 lives on a `v3` branch in this repo (D2).
+- The development environment as built: devcontainer, bind-mounted checkout, no `.env` (§10.10.1).
+- Authentication and logging should match Sonarr/Radarr (details in `TODO.md`).
+
+**Everything else is a proposal.** That includes the milestones, the planner rules and default profile, the safe-swap protocol, the media-server order, the data model, and all recommendations in §10.11. In particular, D3–D9 are open.
+
+**Rule for building:** every step is confirmed with the owner before it is built. A section of this document is not approval. Propose the next step and wait for a yes before writing the code.
+
 ---
 
 ## 0. TL;DR
@@ -29,7 +45,7 @@ Each claim below is tagged with how it was established:
   - the audio picker keeps the director's commentary and drops the main 5.1 mix.
 
   On ffmpeg 6.0.1, the version the v2 image ships, the first two problems don't happen **[verified]**.
-- **The world moved:** in late 2026 there are several cdarr-like projects, mostly small and very young: converterr, transcodarr, transcoderr, remuXcode. Sonarr v5 (beta, Oct 2026) adds an `/api/v5`, and Radarr is on v6 **[web]**. H.264/AAC/MP4 is still the only truly universal direct-play baseline. Firefox still has no HEVC, Chrome's HEVC depends on hardware, and Plex's AV1 support is inconsistent **[web]**.
+- **The world moved:** in late 2026 there are several cdarr-like projects, mostly small and very young: codarr, converterr, transcodarr, transcoderr, remuXcode. **codarr** (Go, Sep 2026) is the closest: per-stream minimal operations and Plex integration, verified on a live system, but hard-coded to one owner's clients with no undo (§8.1). **PlexCleaner** (C#, since 2020) is the mature rule-based direct-play fixer, without arr integration. Sonarr v5 (beta, Oct 2026) adds an `/api/v5`, and Radarr is on v6 **[web]**. H.264/AAC/MP4 is still the only truly universal direct-play baseline. Firefox still has no HEVC, Chrome's HEVC depends on hardware, and Plex's AV1 support is inconsistent **[web]**.
 - **v3 recommendation:** a fresh build, not a v2 continuation. It reuses v2's *knowledge* (analysis fields, compliance checklist, tonemap chain, UI layout) but not its plumbing. The core pieces:
   1. **A pure decision engine.** It turns ffprobe JSON plus a target profile into the *smallest* operation that will do: retag, remux, audio-only, or full encode.
   2. **A paranoid safe-replace protocol.** Encode next to the source, verify the output against the same compliance check, swap atomically, keep the original in a recycle bin, then tell the arr to rescan.
@@ -306,13 +322,20 @@ Never started: webhooks (v1 had them, v2 has an empty `routes/api.php`), auth, v
 
 ## 8. What changed in the world since 2023 [web]
 
-- **The competition is crowded but immature.** Tdarr (mature, distributed, closed source/freemium), Unmanic (GPL, single host) and FileFlows (.NET flow editor, paid tiers) are the incumbents. Several arr-specific newcomers appeared, all with 1–31 stars and no visible releases:
-  - **converterr** (Rust, single binary, arr-style UI, webhook + scan, ffprobe verify + atomic rename, RescanSeries/RescanMovie) is almost exactly cdarr's concept.
-  - **transcodarr** (Python/Postgres, direct-play target, subtitle fetching, arr path update + Jellyfin refresh).
-  - **transcoderr** (Rust, push-only, YAML flows, remote workers, HW probing).
-  - **remuXcode** (Python/Svelte, HEVC/AV1 + DV handling, language-based track stripping).
+- **The competition is crowded but immature.** Tdarr (mature, distributed, closed source/freemium), Unmanic (GPL, single host) and FileFlows (.NET flow editor, paid tiers) are the incumbents. Several arr-specific newcomers appeared, all with 0–31 stars and no visible releases (stats from the GitHub API, 2026-11-30):
+  - **codarr** (Go + React, 0 stars, created Sep 2026, pushed daily). Watches Radarr/Sonarr output, decides per stream whether Plex will direct-play, and rewrites only what needs it. A 2,300-line spec plus a decisions log and a live-system verification log. **The closest thing to cdarr v3 that exists**; see §8.1.
+  - **converterr** (Rust, 1 star, quiet since Oct 2026): single binary, arr-style UI, webhook + scan, ffprobe verify + atomic rename, RescanSeries/RescanMovie.
+  - **transcodarr** (Python/Postgres, 31 stars, quiet since Jul 2026): fixed direct-play target, subtitle fetching, arr path update + Jellyfin refresh.
+  - **transcoderr** (Rust, 2 stars, quiet since Aug 2026): push-only, YAML flows, remote workers, HW probing.
+  - **remuXcode** (Python/Svelte, 6 stars, active): HEVC/AV1 + DV handling, language-based track stripping.
 
-  None of them plans the *minimal* operation per stream (most re-encode whatever matches a codec rule), none covers **Plex** refresh, and none documents a rollback path.
+  Adjacent tools that compete for the same users without being arr-native:
+  - **PlexCleaner** (C#, 343 stars, since 2020, active): a CLI/Docker tool with configurable rules that remuxes to MKV, re-encodes listed codecs, fixes timestamps and language tags, and repairs broken files so they direct-play. No arr integration, no UI. The most battle-tested rule set around; see §8.1.
+  - **jellyfin-plugin-pre-transcode** (C#, 19 stars): pre-transcodes inside Jellyfin to an admin-defined baseline with a daily sweep. Jellyfin only.
+  - **trawlarr** (TypeScript, MIT): runs Tdarr flow plugins. A Tdarr alternative, not a cdarr one.
+  - **histv-universal** ("Honey I shrunk the vids", Rust, 129 stars): a desktop ffmpeg front end. Not arr-integrated.
+
+  Apart from codarr, none of them plans the *minimal* operation per stream (most re-encode whatever matches a codec rule) or covers **Plex** refresh. None of them, codarr included, has a rollback path: codarr deliberately has no undo and treats the arrs as the recovery mechanism.
 - **Arr APIs:** Sonarr v4 is current stable, and Sonarr **v5** entered beta in Oct 2026 with a parallel `/api/v5` (v3 still routable, deprecation planned) and OIDC auth. Radarr is on **v6**; reportedly 6.0 removed Basic auth. Other clients are already adding v5 support (e.g. `golift.io/starr`), so v3's own arr client should negotiate v3/v5 from the start.
 - **Direct-play reality in 2026:** H.264 8-bit SDR + AAC in MP4 is still the only format that plays everywhere.
   - Firefox: no HEVC.
@@ -322,6 +345,47 @@ Never started: webhooks (v1 had them, v2 has an empty `routes/api.php`), auth, v
 
   So the mission still holds. Support for newer codecs varies by client, version and even app update, so the only future-proof target is the universal baseline.
 - **ffmpeg builds:** jellyfin-ffmpeg (with the `tonemapx`/libplacebo patches) is packaged for Alpine, Arch and FreeBSD on x86_64, aarch64 and armv7. It's a good candidate to **pin** as the encoder instead of "whatever the distro ships".
+
+### 8.1 Lessons from codarr and PlexCleaner (read from source)
+
+Both are cloned into the gitignored `reference/` folder, alongside Sonarr, Radarr, converterr and transcodarr. Claims marked **[codarr: live]** were verified by codarr's author on a real Plex server and Intel iGPU (their `VERIFY.md`, `decisions.md`); I haven't re-verified them.
+
+**Where codarr and cdarr v3 differ.** Same core idea, different target:
+
+| | codarr | cdarr v3 |
+|---|---|---|
+| Target | the owner's own four clients, which all play HEVC | any client, including ones not bought yet (§9.8) |
+| Policy | hard-coded Go constants, not configurable | profiles (`universal` default, `modern-tv` opt-in) |
+| Output | keeps MKV/MP4 so the path never changes; encodes to HEVC; AC3 for surround | MP4 + H.264 + AAC (D9 revisits the container) |
+| Safety | verify, then atomic rename. **No undo**; the arrs re-download a ruined file | verify, atomic rename, recycle bin with restore |
+| Media servers | Plex only, one instance | Jellyfin first, Plex, Emby |
+| Platform | amd64 + Intel QSV only, Kubernetes, no auth (cluster SSO) | multi-arch, linuxserver-style container, built-in auth |
+
+So codarr shrinks the "minimal operations" and "Plex" differentiators in §10.1. Safety, the universal target, configurable profiles and the familiar container stay unique.
+
+**Worth adopting from codarr** (applied in the sections named):
+
+1. **Level rewrite instead of re-encode** (§10.4). H.264 that fails *only* the level check, with ≤1920×1088, ≤60 fps and **refs ≤ 4**, gets `-bsf:v h264_metadata=level=…` and a stream copy. The refs guard matters: at 1080p, level 4.2's DPB holds exactly 4 reference frames, so an encode using more really does need the higher level.
+2. **`field_order` unknown counts as progressive for h264/hevc** (§10.4). ffprobe omits it for a large share of progressive files. Run `idet` only for legacy encode-path codecs (mpeg2video, vc1), where baked-in combing actually happens.
+3. **Profile strings and chroma.** Match ffprobe's exact profile strings ("Constrained Baseline" ≠ "Baseline"). Test chroma by subsampling, not by `pix_fmt` string, so `p010le` and `yuv420p10le` aren't misread.
+4. **Attached pictures.** Cover art is a video stream with `disposition.attached_pic=1`. Drop it, and pick the primary video as the first stream *without* that flag, never blindly `0:v:0`.
+5. **The output stream index trap** (§10.10). `-c:a:N`, `-metadata:s:a:N`, `-disposition:a:N` and `-bsf:v:N` index the *output* position. Once a track is dropped, source and output positions differ. Build the map list first, then assign options from it. This is the most valuable thing to cover with golden tests.
+6. **A tag alone must never mark a file as done** (§10.5). Bazarr embedding a subtitle with mkvmerge keeps global tags, so a rewritten file still carries the cdarr tag. Skip only if the tag is present, *and* the policy hash matches, *and* a cheap fingerprint of the file equals the one recorded at the swap. Their fingerprint is xxh3-128 over the first MiB, the last MiB and the byte size: two small reads, regardless of file size.
+7. **MP4 custom tags need `-movflags use_metadata_tags`**, otherwise they don't survive. Verify the round trip on the pinned ffmpeg, or fall back to a structured `comment` field.
+8. **Dolby Vision in MP4 is tagged `dvh1` with `-strict unofficial`, not `hvc1`.** `-tag:v hvc1` silently drops the `dvcC` record **[codarr: live]**. This only matters for the `modern-tv` profile.
+9. **Verification details** (§10.5): when the plan said copy, the output's video codec, profile, level and resolution must be unchanged. Never accept zero audio streams. For legacy containers (VOB, AVI…), whose headers lie about duration, fall back to ffmpeg's own `out_time`. Only check "output not larger than source" when video was re-encoded, since an audio fix can legitimately grow a file.
+10. **Plex: a partial refresh does not re-read a changed file at a known path; `PUT /library/metadata/{ratingKey}/analyze` does** **[codarr: live]** (§10.7). Never delete and rescan, which loses watch state. Their active-stream guard maps `/status/sessions` → `ratingKey` → `Media[].Part[].file`, because transcoding sessions don't expose the file path. Plex auth through the plex.tv PIN flow, with the long-lived token.
+11. **Hardlinks** (§10.5): a file with `st_nlink > 1` is usually also a torrent client's seeding copy. codarr refuses those. For cdarr, the swap renames, so the seeding copy survives, but the space isn't freed until the torrent is removed. Detect it and say so in the UI.
+12. **Arr settings that interact with replacement** (§10.6): naming formats with `{MediaInfo …}` tokens make a rename pass churn every file cdarr changes. Upgrade searches can be triggered by refreshed media info. Surface both as warnings on the arr settings page rather than assuming them.
+13. **Crash recovery is three-way.** Running/verifying jobs are requeued. Jobs that were mid-swap are left untouched and checked against the filesystem (did the rename land?), never guessed.
+
+**Worth adopting from PlexCleaner** (its rules come from years of issue reports):
+
+- **More reasons to re-encode than codec alone:** H.264 `Constrained Baseline@30`, MPEG-4 ASP variants (`dx50`, `div3`, `mp42`), `indeo5`, `msrle`, `rawvideo`, `wmv3`. Audio: `adpcm_ms`, `mp2`, `pcm_u8`, `wmapro`, `wmav2` alongside the usual FLAC/Opus/Vorbis/PCM.
+- **Repairs that need no re-encode:** non-monotonic DTS timestamps are fixed losslessly with the `setts` bitstream filter. EIA-608/CTA-708 captions embedded in the H.264 stream are removed with `filter_units`, because players can't turn them off. An MKV with an unusable seek index (SeekHead/Cues) is re-muxed even when the stream checks pass.
+- **Language hygiene:** set missing language tags to a configurable default, normalise to IETF/BCP-47, and set track flags (commentary, hearing impaired…) from title keywords. This feeds straight into §10.4's main-audio-track picker.
+- **A state cache that keeps working when timestamps don't:** sidecar files keyed on a hash of small parts of the media file, which is the same idea as codarr's fingerprint. Files that failed are skipped until the file changes or the tool version changes.
+- **A testing aid:** `--testsnippets` processes only short clips cut from real files. That's a cheap way to build §10.10's fixture corpus from a real library.
 
 ---
 
@@ -338,14 +402,14 @@ Never started: webhooks (v1 had them, v2 has an empty `routes/api.php`), auth, v
 
 ---
 
-## 10. The v3 plan
+## 10. The v3 plan (proposal, see Status at the top)
 
 ### 10.1 Vision and positioning
 
 > **cdarr v3:** make every file in your arr library direct-play on any client, today's and tomorrow's, with the smallest possible change to each file, and never lose one.
 
-Four things set it apart from converterr, transcodarr and the rest:
-1. **Minimal-operation planner:** retag, remux and audio-only paths before any full encode. Most libraries need far less re-encoding than every other tool does.
+Four things set it apart from converterr, transcodarr and the rest. codarr shares the first one, but it is hard-coded to one owner's clients, Plex-only and has no undo (§8.1):
+1. **Minimal-operation planner:** retag, remux and audio-only paths before any full encode, toward a *universal* target and configurable profiles. Most libraries need far less re-encoding than most other tools do.
 2. **Provable safety:** a verified swap, a recycle bin with one-click restore, and a per-file audit trail of the exact plan, command and before/after probe.
 3. **Explainable decisions:** every file shows *why* it does or doesn't need work, in plain language, and a dry-run report shows the whole library's plan before anything changes.
 4. **Arr-native, zero babysitting:** webhook + reconciliation, path mapping, rescan after swap, and it works the moment it's installed. No media-server history needed.
@@ -494,6 +558,9 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
 **Video**
 - Accept H.264 High ≤ L4.1, 8-bit 4:2:0, ≤ 1080p, SDR, progressive, square pixels, CFR.
 - If everything is fine except colour tags → `copy+bsf` (h264_metadata) **[verified works]**.
+- If everything is fine except the level flag → rewrite it with `h264_metadata=level=` instead of re-encoding, but only when the content fits: ≤1920×1088, ≤60 fps, refs ≤ 4 (§8.1).
+- Match ffprobe's exact profile strings ("Constrained Baseline" is its own value), and test chroma by subsampling rather than comparing `pix_fmt` strings.
+- The primary video stream is the first one with `disposition.attached_pic=0`. Cover-art streams are dropped.
 - **Unspecified colour on HD content:** default to "assume bt709 and tag it" instead of a full re-encode. Configurable.
 - Re-encode only when the codec, profile, level, bit depth, resolution, HDR, interlacing or SAR actually require it.
 - Use v1's Melton-style VBV ladder by output resolution (configurable), not a flat 5 Mbps.
@@ -501,7 +568,8 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
 
 **Interlace**
 - `field_order` `progressive` → not interlaced; `tt/bb/tb/bt` → interlaced.
-- Missing → run idet over N frames spread through the file. Parse the **last "Multi frame detection" line** and decide by ratio, e.g. (TFF+BFF) / (TFF+BFF+Prog) > 0.5. Deinterlace with `bwdif`.
+- Missing or `unknown` on h264/hevc → treat as progressive. ffprobe omits it for many progressive files, and running idet on all of them is slow for no gain (§8.1).
+- Missing on legacy codecs (mpeg2video, vc1, mpeg4) → run idet over N frames spread through the file. Parse the **last "Multi frame detection" line** and decide by ratio, e.g. (TFF+BFF) / (TFF+BFF+Prog) > 0.5. Deinterlace with `bwdif`.
 
 **Anamorphic**
 - `scale=trunc(iw*sar/2)*2:ih,setsar=1` **[verified]**.
@@ -530,7 +598,13 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
 
 **Container**
 - MP4 + faststart.
-- `+cdarr` metadata, using a structured tag such as `cdarr=<version>;<profile>;<plan-hash>`, which makes re-evaluation possible when the profile changes.
+- `+cdarr` metadata, using a structured tag such as `cdarr=<version>;<profile>;<plan-hash>`, which makes re-evaluation possible when the profile changes. In MP4 it needs `-movflags use_metadata_tags` to survive; verify the round trip on the pinned ffmpeg.
+- Whether an MKV source becomes MP4 (a changed path) or stays MKV (a stable path) is open decision D9.
+
+**Repairs without re-encoding** (from PlexCleaner, §8.1)
+- Non-monotonic DTS → `setts` bitstream filter.
+- EIA-608/CTA-708 captions inside the H.264 stream → remove with `filter_units`.
+- Missing language tags → configurable default language; normalise to BCP-47.
 
 ### 10.5 Safe-swap protocol (the thing v1 and v2 got wrong)
 
@@ -538,12 +612,18 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
    - the source still exists and its size/mtime match the probe;
    - free space on the *target filesystem* ≥ estimated output size × 1.2;
    - the source isn't being written to (size stable across two checks a few seconds apart);
-   - optionally, ask the media server whether the item is currently playing and defer if so.
+   - optionally, ask the media server whether the item is currently playing and defer if so;
+  - `st_nlink > 1` (a hardlinked seeding copy): proceed, since the rename leaves the other link intact, but record it, because no space is freed until the torrent is removed.
 2. Write the output to `<same dir>/.cdarr-tmp-<jobid>.<ext>`: same filesystem, hidden from scanners, and rename is atomic.
-3. **Verify** (see above). On failure: delete the temp file, mark the job failed, leave the original untouched.
+3. **Verify** (see above). On failure: delete the temp file, mark the job failed, leave the original untouched. Beyond the profile check:
+   - streams the plan copied must come out with identical codec, profile, level and resolution, except a recorded level rewrite;
+   - at least one audio stream, and every expected audio language;
+   - duration within 1%, falling back to ffmpeg's own `out_time` for legacy containers whose headers lie;
+   - "not larger than source" only when video was re-encoded.
 4. Move the original to the recycle bin with `rename` on the same filesystem (`<library root>/.cdarr-recycle/<date>/…`). Use a configurable location, a retention period, and an optional "delete immediately".
 5. Atomically rename temp → final name. If the extension changed and a file with the final name already exists, abort with a conflict.
-6. Record everything in `jobs` (original path, recycle path, final path, before/after probe) so the swap can be resumed or reversed after a crash. On boot, scan for `.cdarr-tmp-*` and run the recovery logic.
+6. Record everything in `jobs` (original path, recycle path, final path, before/after probe, and a fingerprint of the output) so the swap can be resumed or reversed after a crash. On boot, scan for `.cdarr-tmp-*` and run the recovery logic. Jobs that were encoding are requeued. Jobs that were mid-swap are checked against the filesystem, never guessed.
+   - **Skip rule:** a file counts as done only if the `cdarr` tag is present, *and* its plan hash matches, *and* its fingerprint equals the one recorded at the swap. A tag alone is not enough, because tools like Bazarr/mkvmerge rewrite files and keep global tags (§8.1).
 7. **Notify:**
    - arr `RescanMovie`/`RescanSeries`; optionally `RenameFiles` if the user's naming includes codec tokens;
    - re-fetch the arr's file id for this item;
@@ -562,10 +642,13 @@ There's no "hide the file while it waits" step like v1's. The original stays vis
 - **API negotiation:** read `/api` and `system/status`, then choose v5 when offered and v3 otherwise. Accept any major version ≥ 3 instead of v2's `startsWith('3')`.
 - **Path mapping:** a table of `arr path prefix → cdarr path prefix`. Validate on save by checking that a sample file from the arr exists locally. This alone would have explained many "not working" reports.
 - **Never fight the arr:** if an item is being imported or upgraded (it's in the arr's queue), defer it.
+- **Check the arr's settings and warn:** naming formats with `{MediaInfo …}` tokens make every changed file a rename candidate, and upgrade searches can react to refreshed media info. Show both on the arr settings page instead of assuming them (§8.1).
 
 ### 10.7 Media-server integration
 
-- **M3:** "refresh this path" for Jellyfin/Emby (`/Library/Media/Updated`) and Plex (partial scan of the folder), so the new file shows up immediately.
+- **M3:** "refresh this path" for Jellyfin/Emby (`/Library/Media/Updated`) and Plex, so the new file shows up immediately.
+  - Plex needs two calls: a partial scan of the folder (`/library/sections/{id}/refresh?path=…`), which picks up a *new* filename, and `PUT /library/metadata/{ratingKey}/analyze`. The partial scan does not re-read a changed file at a path Plex already knows **[codarr: live]**. Never delete and rescan, which loses watch state.
+  - Plex auth via the plex.tv PIN flow, storing the long-lived token.
 - **Optionally,** ask the media server whether an item is currently playing before swapping it (§10.5, pre-flight).
 - **Deliberately not a decision input:** session and transcode-reason data (Jellyfin `/Sessions`, Plex `/status/sessions`). It's reactive (the server must have run for a while and problems must already have happened) and blind to clients added later. It may appear in M5 as an informational panel, nothing more.
 
@@ -638,6 +721,7 @@ The UI follows the same principle: v2 already copied the arr layout (left sideba
 - **Container smoke test (CI, both arches):** build the image, boot it, wait for `/ping`, and assert that every s6 service is up (web, worker, encoder, scheduler). Then drop a generated clip in a mounted folder, trigger `cdarr:run` or a fake webhook, and assert the output passes. This one test would have caught v2's missing worker and v1's ARM bug.
 - **Planner unit tests:** table-driven over a corpus of ffprobe JSON fixtures (synthetic, plus anonymised samples from your library). Each fixture has the expected plan and reasons. This is where 90% of correctness lives.
 - **Golden encode tests:** a script generates tiny clips (Appendix A) covering SDR, untagged colour, interlaced, anamorphic, HDR10, 12-bit, 60 fps, commentary track, forced subs, cover-art stream, VFR, and odd dimensions. CI runs plan → execute → verify and asserts that **every output passes the profile's own `Accepts()`**. v2 would have been caught on day one.
+- **Command-builder golden files:** per-stream options (`-c:a:N`, `-disposition:s:N`, `-bsf:v:N`) index *output* positions, which shift once a track is dropped. Golden-file tests of the built argv for files with dropped tracks are the cheapest way to catch a setting landing on the wrong track (§8.1).
 - **ffmpeg matrix:** run the golden tests against the pinned build plus the latest release, so upgrades can't break things silently.
 - **Contract tests for the arrs:** recorded webhook payloads and API responses for Sonarr v4/v5 and Radarr v5/v6. An optional nightly job runs real containers (like v2's compose file) for an end-to-end import → encode → rescan loop.
 - **Chaos tests for swap:** kill the process at every state, fill the disk, lock the file, and assert there's no data loss and recovery completes.
@@ -696,13 +780,14 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 | # | Decision | Options | My recommendation |
 |---|---|---|---|
 | D1 | **Language/stack** | *Decided:* PHP + Laravel + Vue, s6 multi-process | **Laravel 13 / PHP 8.5 / Inertia v3 + Vue 3 (TS) on `linuxserver/baseimage-alpine` + nginx/php-fpm**, with the services in §10.3.1. If you want something different within PHP, the one alternative worth a look is FrankenPHP (Caddy + PHP in one process) replacing nginx + fpm. It's optional and doesn't change the rest of the plan; the linuxserver base is the better fit for the "looks like the arr containers" goal (§10.9.1). |
-| D2 | **Fresh repo or a new branch here** | new branch `v3` here with v1/v2 tagged; or a new repo | **Same repo, `v3` branch, later the default.** Keeps the stars and Docker Hub name, and the history tells the story. |
+| D2 | **Fresh repo or a new branch here** | *Decided:* `v3` branch in this repo | **Same repo, `v3` branch, later the default.** Keeps the stars and Docker Hub name, and the history tells the story. |
 | D3 | **Default action** | replace (with recycle bin) vs. add alongside as a second version | **Replace + recycle bin** by default (the original cdarr behaviour, arr-friendly). Alongside as an opt-in in M5. |
 | D4 | **Default profile** | `universal` (H.264 SDR 1080p AAC 2.0) vs. `modern-tv` | **`universal`**, because it's the only target that's safe for clients you don't own yet. `modern-tv` stays an explicit opt-in for people who knowingly trade compatibility for quality or space. |
 | D5 | **Subtitles default** | sidecar `.srt` vs. embedded `mov_text` vs. drop | **Sidecar** (most compatible), and forced subs always kept. |
 | D6 | **Scope of media servers** | Jellyfin only first vs. Jellyfin + Plex + Emby | **Jellyfin first** (your v2 compose used it; open API), Plex second, Emby comes cheaply with Jellyfin. |
 | D7 | **What to do about v1 now** | hotfix the delete bug (requires fixing the Dockerfile's HandBrake install) vs. a README warning plus a deprecation notice | **README warning now** ("may delete originals if an encode fails; v3 coming") plus pin the Docker Hub description. A hotfix only if people still use it. |
 | D8 | **Personal tool or community project** | Affects docs, telemetry, issue templates, release cadence | Your call. The plan works either way, but "community" makes M3's polish (wizard, docs, multi-arch) mandatory. |
+| D9 | **Container for MKV sources** | always MP4 (path and extension change) vs. keep MKV (path stays stable, which codarr chose) | **Always MP4 for `universal`**: browsers and some TVs only direct-play MP4, and the arr rescan handles an extension change. Keep the container in `modern-tv`. Revisit if the arr contract tests show rescans losing history. |
 
 ### 10.12 Risks
 
@@ -712,9 +797,9 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 - **Arr API churn** (v3 → v5): isolate it behind one client interface and negotiate the version.
 - **Your time:** M1 alone (engine + CLI + report) is already a useful, shippable tool. Each milestone ends in something usable.
 
-### 10.13 Immediate next steps
+### 10.13 Proposed next steps
 
-1. Decide D2–D8 (D7 matters most; D1 is settled).
+1. Decide D2–D9 (D7 matters most; D1 is settled).
 2. Add a warning to the v1 README and Docker Hub description about the delete-on-failure bug.
 3. Close or retarget the stale issues: #4 (cause found: ARM), PR #5 (v2 superseded by v3).
 4. Delete the `unrelated` branch (personal scripts).
@@ -773,7 +858,8 @@ Still to add: forced subtitle track, PGS track, cover-art (mjpeg attached_pic) s
 ## Sources (web)
 
 - Tdarr / Unmanic / FileFlows comparisons: [sumguy.com: Unmanic vs Tdarr](https://sumguy.com/unmanic-vs-tdarr/), [Big Iron: 2026 homelab media stack](https://www.bigiron.cc/guides/the-2026-homelab-media-stack-every-layer), [AlternativeTo: Tdarr](https://alternativeto.net/software/tdarr), [LibHunt: FileFlows vs Tdarr](https://www.libhunt.com/compare-FileFlows-vs-Tdarr)
-- Newer arr-native tools: [converterr](https://github.com/teopost/converterr), [transcodarr](https://github.com/reedylab/transcodarr), [transcoderr](https://github.com/seanbarzilay/transcoderr), [remuXcode](https://github.com/sirjmann92/remuXcode), [Radarr-Sonarr-Transcoder](https://github.com/Invertee/Radarr-Sonarr-Transcoder), [h265_converter](https://github.com/vefilippo/h265_converter)
+- Newer arr-native tools: [codarr](https://github.com/yama6a/codarr), [converterr](https://github.com/teopost/converterr), [transcodarr](https://github.com/reedylab/transcodarr), [transcoderr](https://github.com/seanbarzilay/transcoderr), [remuXcode](https://github.com/sirjmann92/remuXcode), [Radarr-Sonarr-Transcoder](https://github.com/Invertee/Radarr-Sonarr-Transcoder), [h265_converter](https://github.com/vefilippo/h265_converter)
+- Adjacent direct-play tools: [PlexCleaner](https://github.com/ptr727/PlexCleaner), [jellyfin-plugin-pre-transcode](https://github.com/mugurc/jellyfin-plugin-pre-transcode), [trawlarr](https://github.com/rgregg/trawlarr), [histv-universal](https://github.com/obelisk-complex/histv-universal), [jellyfin-direct-play-optimizer](https://github.com/danilogmoura/jellyfin-direct-play-optimizer)
 - Sonarr: [v5 beta announcement (forums)](https://forums.sonarr.tv/t/sonarr-v5-beta/41099), [ETTAYEB: Sonarr v5 beta and OIDC](https://ettayeb.fr/en/selfhosted/sonarr-v5-beta-oidc-2026/), [golift/starr: Sonarr v5 client PR](https://github.com/golift/starr/pull/213), [Servarr wiki: custom scripts](https://wiki.servarr.com/en/sonarr/custom-scripts), [Sonarr v4 FAQ](https://wiki.servarr.com/sonarr/faq-v4)
 - Radarr v6: [claytono/infra PR #3372 (v6 notes)](https://github.com/claytono/infra/pull/3372), [whatsnew.fyi: Radarr](https://whatsnew.fyi/product/radarr)
 - Direct-play landscape: [Jellyfin codec support](https://jellyfin.org/docs/general/clients/codec-support/), [jellyfin-web #7651 (Chrome MKV)](https://github.com/jellyfin/jellyfin-web/issues/7651), [Plex forum: AV1 direct stream](https://forums.plex.tv/t/av1-video-direct-stream-support/943462), [Plex forum: Onn 4K Pro HEVC/AV1 regression](https://forums.plex.tv/t/av1-and-hevc-hardware-decoding-no-longer-works-on-onn-4k-pro-after-plex-10-30-6-update/932425)
