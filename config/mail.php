@@ -46,7 +46,7 @@ return [
             'username' => null,
             'password' => null,
             'timeout' => null,
-            'local_domain' => parse_url((string) env('APP_URL', 'http://localhost:5656'), PHP_URL_HOST),
+            'local_domain' => 'localhost',
         ],
 
         'ses' => [
