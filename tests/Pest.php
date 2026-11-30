@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\ParseFfprobeOutput;
+use App\Data\MediaInfo;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -51,4 +53,46 @@ expect()->extend('toBeOne', function () {
 function probeFixture(string $name): array
 {
     return new Filesystem()->json(__DIR__."/Fixtures/probes/{$name}.json", JSON_THROW_ON_ERROR);
+}
+
+function mediaInfoFixture(string $name): MediaInfo
+{
+    return new ParseFfprobeOutput()->handle(probeFixture($name));
+}
+
+/**
+ * @param  array<int, array<string, mixed>>  $streams
+ */
+function mediaInfoWithStreams(array $streams, string $format = 'mov,mp4,m4a,3gp,3g2,mj2'): MediaInfo
+{
+    return new ParseFfprobeOutput()->handle([
+        'format' => ['filename' => 'movie.mp4', 'format_name' => $format],
+        'streams' => collect($streams)->map(fn (array $stream, int $index): array => ['index' => $index, ...$stream])->all(),
+    ]);
+}
+
+/**
+ * @param  array<string, mixed>  $overrides
+ * @return array<string, mixed>
+ */
+function compliantVideo(array $overrides = []): array
+{
+    return [
+        'codec_type' => 'video', 'codec_name' => 'h264', 'profile' => 'High', 'level' => 41,
+        'width' => 1920, 'height' => 1080, 'avg_frame_rate' => '24000/1001', 'pix_fmt' => 'yuv420p',
+        'field_order' => 'progressive', 'sample_aspect_ratio' => '1:1', ...$overrides,
+    ];
+}
+
+/**
+ * @param  array<string, mixed>  $tags
+ * @param  array<string, int>  $disposition
+ * @return array<string, mixed>
+ */
+function audioTrack(string $codec, int $channels, array $tags = [], array $disposition = []): array
+{
+    return [
+        'codec_type' => 'audio', 'codec_name' => $codec, 'channels' => $channels, 'sample_rate' => '48000',
+        'profile' => $codec === 'aac' ? 'LC' : null, 'tags' => ['language' => 'eng', ...$tags], 'disposition' => $disposition,
+    ];
 }

@@ -22,6 +22,7 @@ Each claim below is tagged with how it was established:
 - Settings live in a `settings` table in `database.sqlite`, read with explicit queries where needed, never autoloaded.
 - Auth model (Radarr-style): one user with username + password, first-run setup instead of registration, "authentication required": Enabled, Disabled for local addresses (Radarr's address list, no bypass when `X-Forwarded-For` is present) or External (a reverse proxy handles auth; no user is stored, requests get an in-memory `GenericUser`, like Radarr's anonymous identity), recovery via an artisan command. Settings → General does not ask for the current password, matching Radarr (so a request let in as a local address can change the auth settings).
 - License stays MIT: the arr look is re-created, no Sonarr/Radarr files are copied. Logo: a new v3 logo replaces v2's Sonarr-shaped mark. The mark is a C-shaped loop arrow around a green play triangle; the full logo adds DARR in our own lettering. Files: `public/favicon.svg`, `public/logo-on-dark.svg`, `public/logo-on-light.svg`, `AppLogoIcon.vue` and `AppLogo.vue`.
+- Default "plays everywhere" profile (§10.4): MP4 with faststart; H.264 capped at 1080p and 30 fps by default (a later profile or setting can lift both caps); every language gets an AAC stereo default track, kept if present or made from that language's best track; other AAC/AC3/EAC3 tracks (surround, commentary) stay, DTS/TrueHD/FLAC/PCM are converted (surround → AC3 5.1), nothing is dropped ("main track only" is a later opt-in); text subtitles stay inside the MP4 as `mov_text` (ASS loses its styling), image subtitles (PGS, VobSub, DVB) are dropped (OCR is a later nice-to-have), extracting subtitles to sidecars is a later opt-in.
 - Code layout: Laravel's default folders grouped by type (`Actions`, `Data`, `Enums`, `Exceptions`, `Models`, …), no `Domain` layer or modules (§10.3.1).
 - UI: the classic arr look, mixing Sonarr v4 and Radarr freely to get the best of both (not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free. cdarr's own accent is v2's green (Tailwind `green-400`, `#4ade80`), in place of Radarr's yellow; everything else (palette, fonts, sizes, layout) matches classic Radarr as closely as possible.
 
@@ -537,7 +538,7 @@ app/
   Models/              Eloquent models (Setting, User; later items, jobs, …)
   Http/Controllers/    Webhook (api, token auth), Inertia pages
   Jobs/                queued work: ProbeFile, SyncSonarr, SyncRadarr, NotifyArr, RefreshMediaServer
-  Console/Commands/    cdarr:probe|plan|run|report|encoder|rescue-v1|make-test-clips
+  Console/Commands/    cdarr:probe|check|plan|run|report|encoder|rescue-v1|make-test-clips
 resources/js/          Vue pages/components
 docker/root/etc/s6-overlay/s6-rc.d/…   init-cdarr, svc-cdarr-*
 tests/Fixtures/        media/clips/ (made by `cdarr:make-test-clips`), probes/{generated,synthetic,library}/*.json
@@ -554,15 +555,15 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
 ### 10.4 Planner rules: the corrected `universal` profile
 
 **Video**
-- Accept H.264 High ≤ L4.1, 8-bit 4:2:0, ≤ 1080p, SDR, progressive, square pixels, CFR.
+- Accept H.264 (High, Main, Baseline or Constrained Baseline) ≤ L4.1, 8-bit 4:2:0, ≤ 1920×1080, ≤ 30 fps, SDR, progressive, square pixels (SAR within 1%). **[confirmed]** 1080p and 30 fps are the default caps; a later profile or setting can lift them (4K needs level 5.1, 50/60 fps needs level 4.2).
 - If everything is fine except colour tags → `copy+bsf` (h264_metadata) **[verified works]**.
 - If everything is fine except the level flag → rewrite it with `h264_metadata=level=` instead of re-encoding, but only when the content fits: ≤1920×1088, ≤60 fps, refs ≤ 4 (§8.1).
 - Match ffprobe's exact profile strings ("Constrained Baseline" is its own value), and test chroma by subsampling rather than comparing `pix_fmt` strings.
 - The primary video stream is the first one with `disposition.attached_pic=0`. Cover-art streams are dropped.
-- **Unspecified colour on HD content:** default to "assume bt709 and tag it" instead of a full re-encode. Configurable.
+- **Unspecified colour** doesn't block direct play: Jellyfin and browsers ignore missing tags. Only colour tagged as something incompatible (BT.2020, PQ, HLG) counts as a problem. Tagging untagged files is a cosmetic fix for the release 2 "smallest change" work.
 - Re-encode only when the codec, profile, level, bit depth, resolution, HDR, interlacing or SAR actually require it.
 - Use v1's Melton-style VBV ladder by output resolution (configurable), not a flat 5 Mbps.
-- Make the frame-rate cap profile-driven. Default: keep 50/60 fps and raise the level to 4.2 for 1080p60, rather than halving motion.
+- The frame-rate cap is profile-driven. **[confirmed]** Default 30 fps; keeping 50/60 fps (level 4.2) is a later option.
 
 **Interlace**
 - `field_order` `progressive` → not interlaced; `tt/bb/tb/bt` → interlaced.
@@ -578,18 +579,19 @@ Port v2's code selectively into the new skeleton rather than upgrading the v2 br
 - Profiles 7/8 → use the HDR10 base layer.
 - For `modern-tv`, keep HDR10 and strip DV RPU only if the profile asks for it.
 
-**Audio**
-- Choose the **main** track per language with these rules, in order:
+**Audio** **[confirmed]**
+- Every language has an AAC-LC stereo track, and the default track is AAC-LC stereo. An existing one is kept as is; otherwise one is made from that language's **main** track, chosen in order:
   1. skip `disposition.comment` / `visual_impaired` / `hearing_impaired`, and titles matching `/comment|commentary|director|description/i`;
   2. prefer `disposition.default`;
   3. prefer the most channels.
-- Output AAC-LC 2.0 48 kHz (v2's values). With `keep_surround: true`, also keep the original surround track (or EAC3) as a second track for capable TVs.
-- Copy rather than re-encode when the track is already compliant.
+- Other tracks in AAC, AC3 or EAC3 (surround, commentary, other languages) stay untouched. DTS, TrueHD, FLAC, PCM and other codecs are converted: surround to AC3 5.1, stereo to AAC. Nothing is dropped. This follows codarr and PlexCleaner (keep every track) and the common Tdarr recipe (add an AAC stereo default next to the surround track).
+- "Main track only" (one AAC stereo track per language, everything else dropped) is a later opt-in.
 
-**Subtitles**
-- Text subs (SRT/ASS/WebVTT) → `mov_text` in MP4, or extract to sidecar `.srt` (configurable, default sidecar). Sidecars keep the MP4 maximally compatible, and Plex and Jellyfin both read them.
-- **Forced** subs are always preserved: as a sidecar named `.forced.srt`, or burned in when the profile says so.
-- Image subs (PGS/VobSub): extract to `.sup` sidecar or drop. OCR is a later option.
+**Subtitles** **[confirmed]**
+- Text subs stay inside the MP4 as `mov_text`: SRT, WebVTT and ASS are converted (ASS loses its styling, the words stay). Embedded subs come with the release and are almost always in sync, unlike downloaded ones, and Bazarr counts them as present.
+- Image subs (PGS, VobSub, DVB) are dropped: MP4 can't hold them and they force a burn-in transcode when shown, automatically so for forced tracks. OCR to text is a later nice-to-have.
+- Font attachments are dropped.
+- Extracting subtitles to sidecars (`.en.srt`, `.en.forced.srt`, `.en.sdh.srt`, never overwriting existing ones) is a later opt-in.
 
 **Chapters**
 - Keep them (MP4 supports chapters). v2 dropped them for no strong reason.

@@ -28,13 +28,14 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 ### Converting files
 
-- [ ] Analyse each file and check it against the "plays everywhere" profile, with a plain-language reason for every check it fails (§10.4).
+- [x] Analyse each file and check it against the "plays everywhere" profile, with a plain-language reason for every check it fails (§10.4).
 - [ ] Leave files alone that already play everywhere (v1 re-encoded everything).
-- [ ] Convert files that don't: H.264, AAC stereo, MP4, with deinterlacing, anamorphic correction, downscaling to 1080p and HDR to SDR (§10.4).
-- [ ] Keep the main audio track per language, never the commentary.
+- [ ] Convert files that don't: H.264, MP4, with deinterlacing, anamorphic correction, downscaling to 1080p and 30 fps and HDR to SDR (§10.4).
+- [ ] Audio: an AAC stereo default track per language (made from the main track, never the commentary), other AAC/AC3/EAC3 tracks kept, DTS/TrueHD/FLAC/PCM converted.
+- [ ] Subtitles: text subtitles kept inside the MP4, image subtitles dropped.
 - [ ] v1's size-aware quality settings per resolution (§3.3).
 - [ ] Mark converted files so they aren't converted twice.
-- [ ] Commands to analyse, plan and convert a single file or folder.
+- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe` and `cdarr:check` exist for single files).
 
 ### Never lose a file (§10.5)
 
@@ -137,11 +138,11 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] Profiles per series or movie, or through arr tags.
 - [ ] Re-check the library when a profile changes.
 - [ ] Settings → Quality: the quality per resolution, editable.
-- [ ] Subtitles kept as separate files or embedded; forced subtitles always kept (D5).
-- [ ] Keep a surround track next to the stereo one.
 - [ ] Keep chapters.
 - [ ] Fix missing and inconsistent language tags.
-- [ ] Keep 50/60 fps.
+- [ ] Keep 50/60 fps and 4K as a profile or setting (the default caps at 30 fps and 1080p).
+- [ ] "Main track only": one AAC stereo track per language, everything else dropped (opt-in).
+- [ ] Extract subtitles to sidecar files with Bazarr/Jellyfin naming (opt-in).
 - [ ] Dolby Vision sources.
 - [ ] Watch folders outside Sonarr/Radarr.
 - [ ] Warn about arr settings that clash with cdarr, such as media info in file names.
@@ -168,7 +169,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 - [ ] Add a compatible version next to a 4K original instead of replacing it.
 - [ ] Remote workers on other machines.
-- [ ] Turn image subtitles into text subtitles.
+- [ ] Turn image subtitles (PGS, VobSub) into text subtitles with OCR, instead of dropping them.
 - [ ] A panel of recent media-server transcodes, for information only.
 
 ## Out of scope
