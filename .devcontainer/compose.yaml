@@ -1,0 +1,28 @@
+name: cdarr-dev
+
+services:
+    cdarr:
+        build:
+            context: ..
+            target: dev
+        environment:
+            PUID: ${PUID:-1000}
+            PGID: ${PGID:-1000}
+            TZ: ${TZ:-Etc/UTC}
+        volumes:
+            - ..:/app
+            - cdarr-vendor:/app/vendor
+            - cdarr-node-modules:/app/node_modules
+            - cdarr-config:/config
+            - cdarr-home:/home/abc
+        ports:
+            - 127.0.0.1:5656:5656
+            - 127.0.0.1:5173:5173
+        labels:
+            com.centurylinklabs.watchtower.enable: 'false'
+
+volumes:
+    cdarr-vendor:
+    cdarr-node-modules:
+    cdarr-config:
+    cdarr-home:

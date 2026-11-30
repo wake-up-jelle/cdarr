@@ -649,7 +649,7 @@ How dev worked before: v1 committed no dev tooling. v2 used Laravel Sail plus on
 v3 rules:
 - **Everything runs inside the dev container:** artisan, Pest, composer, npm/Vite, ffmpeg, git. Nothing runs on the host's PHP or node.
 - **Dev is completely separate from the live homelab.** No `/data` mounts, no joining the live arr networks, no live webhooks. Live use happens later by installing a real release into the live stack.
-- **The code lives on the container's internal filesystem** (a named volume), not bind-mounted from the host.
+- **One source of truth:** the checkout is bind-mounted into the container. Only the dependency folders (`vendor/`, `node_modules/`) live in named volumes. That's the pattern VS Code recommends for macOS performance, and it means host PHP/node can't easily run the project. A copy-in-a-volume setup was tried and dropped: with a single repo it only adds a second `.git` and a sync step.
 
 **One repo: the image is part of the product**
 
@@ -659,15 +659,16 @@ The Docker image is part of what cdarr ships, so it lives with the code, and dev
 Dockerfile
   base  ─ linuxserver baseimage-alpine-nginx + PHP extensions + pinned jellyfin-ffmpeg + s6 services
   ├─ prod ─ COPY code, composer install --no-dev, npm build → the released image
-  └─ dev  ─ + composer, node, Xdebug, git, gh, shell tooling; dev variants of the s6 services
+  └─ dev  ─ + node, PCOV, ssh, sqlite; dev variants of the s6 services
 .devcontainer/
-  devcontainer.json   (dockerComposeFile, service: cdarr, workspaceFolder: /app/www, extensions)
+  devcontainer.json   (dockerComposeFile, service: cdarr, workspaceFolder: /app, extensions)
   compose.yaml        (the sandbox stack below)
-  bootstrap.sh        (first start: composer install, npm ci, key, migrate, seed sandbox)
+docker/dev/root/…/init-cdarr-dev-deps/run   (s6 oneshot, every start: composer install, npm install, boost:install)
 ```
 
 - Dev and prod share the same OS, PHP, ffmpeg and s6 tree by construction, so any drift shows up in CI.
-- **Code lives in a container volume:** use VS Code's **"Dev Containers: Clone Repository in Container Volume…"** on the `cdarr` repo (branch `v3`). The repo is cloned straight into a named volume and never touches the host filesystem. Check how this combines with a compose-based devcontainer while scaffolding.
+- **Opening it:** open the checkout in VS Code and choose "Reopen in Container". A dev-only s6 oneshot (`init-cdarr-dev-deps`) runs `composer install`, `npm install` and `boost:install` on every start, before the regular app init migrates. Doing it in s6 rather than a devcontainer hook keeps the container self-contained: a plain `docker compose up` or another editor works the same.
+- **On macOS:** prefer OrbStack (fastest bind mounts in independent benchmarks) or Docker Desktop with VirtioFS. Docker Desktop's synchronized file shares are faster still but need a paid subscription.
 - VS Code forwards the SSH agent and git config, so commits and pushes happen from inside.
 - **Dev variants of the s6 services:** `queue:listen` instead of `queue:work`, the encoder daemon restarted on code changes, and Vite as an extra dev-only longrun.
 
@@ -682,7 +683,7 @@ Dockerfile
 
 The ports are offset so they never collide with the live 8989/7878/8096.
 
-- **Volumes:** all of them are named volumes and nothing comes from the host: the source volume created by the clone, `cdarr-config`, `sonarr-config`, `radarr-config`, plus one shared `sandbox` volume with `downloads/` and `media/{tv,movies}`.
+- **Volumes:** apart from the bind-mounted checkout, everything is a named volume: `cdarr-vendor`, `cdarr-node-modules`, `cdarr-config`, `sonarr-config`, `radarr-config`, plus one shared `sandbox` volume with `downloads/` and `media/{tv,movies}`. Nothing from the live homelab is mounted.
 - **Seeding:**
   - Generate clips with `testdata/gen.sh` into `sandbox/downloads`.
   - Pre-seed the arrs' `config.xml` with a known dev API key and "auth disabled for local addresses", so no clicking is needed.

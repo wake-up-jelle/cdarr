@@ -1,0 +1,5 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+
+# Docker creates named volumes owned by root; init-adduser has applied PUID/PGID to abc by now
+lsiown abc:abc /app/vendor /app/node_modules /home/abc

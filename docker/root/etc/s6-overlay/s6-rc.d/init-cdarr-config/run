@@ -1,0 +1,27 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+
+mkdir -p /config/log/cdarr
+
+if [[ ! -s /config/app.key ]]; then
+    echo "**** generating application key in /config/app.key ****"
+    printf 'base64:%s' "$(openssl rand -base64 32)" > /config/app.key
+fi
+
+touch /config/database.sqlite
+
+lsiown -R abc:abc /config/log/cdarr /config/app.key /config/database.sqlite
+lsiown abc:abc /home/abc
+
+if [[ ! -f /app/vendor/autoload.php ]]; then
+    echo "**** cdarr is not installed in /app yet, skipping app init ****"
+    exit 0
+fi
+
+lsiown -R abc:abc /app/storage /app/bootstrap/cache
+
+if [[ "${APP_ENV:-production}" == "production" ]]; then
+    s6-setuidgid abc php /app/artisan optimize
+fi
+
+s6-setuidgid abc php /app/artisan migrate --force

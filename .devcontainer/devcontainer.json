@@ -1,0 +1,20 @@
+{
+    "name": "cdarr",
+    "dockerComposeFile": "compose.yaml",
+    "service": "cdarr",
+    "workspaceFolder": "/app",
+    "remoteUser": "abc",
+    "updateRemoteUserUID": false,
+    "overrideCommand": false,
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "laravel.vscode-laravel",
+                "bmewburn.vscode-intelephense-client",
+                "Vue.volar",
+                "bradlc.vscode-tailwindcss",
+                "EditorConfig.EditorConfig"
+            ]
+        }
+    }
+}

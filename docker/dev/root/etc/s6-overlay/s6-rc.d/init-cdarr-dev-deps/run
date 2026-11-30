@@ -1,0 +1,16 @@
+#!/usr/bin/with-contenv bash
+# shellcheck shell=bash
+
+cd /app || exit 1
+
+echo "**** composer install ****"
+s6-setuidgid abc composer install --no-interaction --no-progress \
+    || echo "**** composer install failed, run it in the container terminal to retry ****"
+
+echo "**** npm install ****"
+s6-setuidgid abc npm install --no-audit --no-fund \
+    || echo "**** npm install failed, run it in the container terminal to retry ****"
+
+echo "**** laravel boost ****"
+s6-setuidgid abc php artisan boost:install --guidelines --skills --mcp --no-interaction >/dev/null \
+    || echo "**** boost:install failed, run it in the container terminal to retry ****"
