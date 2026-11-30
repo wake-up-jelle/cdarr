@@ -2,6 +2,12 @@
 
 Guidelines for anyone (human or AI) writing code in this repository.
 
+## The plan
+
+[FINDINGS_AND_V3_PLAN.md](FINDINGS_AND_V3_PLAN.md) holds the findings on v1 and v2 and a plan for v3. Most of it was written by an AI and is a proposal, not a decision. Only the items in its "Status" section are confirmed by the owner.
+
+Confirm every step with the owner before building it. Propose the next step, name the plan section it comes from, and wait for a yes. That a section exists in the plan is not approval. When the owner confirms something, add it to the plan's "Confirmed by the owner" list.
+
 ## Comments
 
 No comments by default. Code should explain itself through names, types and structure. If a piece of code needs a comment to be understood, improve the code instead.
