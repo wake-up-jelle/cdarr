@@ -21,7 +21,7 @@ return [
 
     'ssr' => [
 
-        'enabled' => true,
+        'enabled' => false,
 
         'runtime' => 'node',
 
