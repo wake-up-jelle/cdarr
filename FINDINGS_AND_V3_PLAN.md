@@ -18,6 +18,9 @@ Each claim below is tagged with how it was established:
 - v3 lives on a `v3` branch in this repo (D2).
 - The development environment as built: devcontainer, bind-mounted checkout, no `.env` (§10.10.1).
 - Authentication and logging should match Sonarr/Radarr (details in `TODO.md`).
+- Auth: keep Fortify, trimmed to what Sonarr-style login needs.
+- License stays MIT: the arr look is re-created, no Sonarr/Radarr files or assets are copied.
+- UI: the classic Sonarr/Radarr look (as in Radarr today and Sonarr v4, not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free.
 
 **Everything else is a proposal.** That includes the milestones, the planner rules and default profile, the safe-swap protocol, the media-server order, the data model, and all recommendations in §10.11. In particular, D3–D9 are open.
 
