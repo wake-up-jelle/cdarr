@@ -18,9 +18,10 @@ Use what Laravel offers before plain PHP. When a framework helper does the job, 
 - Files: the `File` facade (or `Storage`) instead of `file_get_contents`, `file_put_contents`, `unlink`, `basename`, `pathinfo`, `glob`.
 - Processes and HTTP: `Process` and `Http`, never `exec`, `shell_exec` or curl.
 - Dates and durations: Carbon (`now()`, `CarbonInterval`) instead of `date`/`gmdate`.
+- Numbers for display: `Number` (`format`, `fileSize`, `percentage`, `abbreviate`) instead of `round`, `number_format` or hand-built units.
 - Tests: Laravel's fakes and test helpers (`Storage::fake()`, `Process::fake()`, `Http::fake()`) instead of temp files and real calls.
 
-Plain PHP is fine where Laravel has nothing equivalent, such as `in_array` on a short constant list, maths (`abs`, `round`, `intdiv`), `json_decode`, and binary data. `Str` counts multibyte characters, so byte-level work (`strlen`, `substr`, `unpack`) and partial reads of large files (`SplFileObject`) stay plain PHP.
+Plain PHP is fine where Laravel has nothing equivalent, such as `in_array` on a short constant list, maths in calculations (`abs`, `intdiv`, `min`, `max`), `json_decode`, and binary data. `Str` counts multibyte characters, so byte-level work (`strlen`, `substr`, `unpack`) and partial reads of large files (`SplFileObject`) stay plain PHP.
 
 ## Comments
 

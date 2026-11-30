@@ -13,6 +13,7 @@ RUN \
     php85-fileinfo \
     php85-fpm \
     php85-iconv \
+    php85-intl \
     php85-mbstring \
     php85-openssl \
     php85-pcntl \

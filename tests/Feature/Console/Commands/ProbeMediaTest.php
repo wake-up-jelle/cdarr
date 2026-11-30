@@ -14,6 +14,7 @@ test('shows the container and every track of a file', function () {
 
     $this->artisan('cdarr:probe', ['path' => $this->path])
         ->expectsOutputToContain('dolby-vision-8.mkv')
+        ->expectsOutputToContain('matroska · 02:00:00 · 43.6 GB · 52 Mb/s')
         ->expectsOutputToContain('hevc Main 10 L5.1 · 3840×2160 · 23.976 fps · 10-bit 4:2:0 · Dolby Vision profile 8')
         ->expectsOutputToContain('truehd Dolby TrueHD + Dolby Atmos · 8 ch 7.1 · 48 kHz · eng · "TrueHD Atmos 7.1" · default')
         ->expectsOutputToContain('"Commentary with the director" · commentary')

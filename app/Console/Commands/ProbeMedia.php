@@ -14,6 +14,7 @@ use Illuminate\Console\Attributes\Description;
 use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Number;
 use Illuminate\Support\Str;
 
 #[Signature('cdarr:probe {path : The media file to analyse}')]
@@ -75,7 +76,8 @@ class ProbeMedia extends Command
         return $this->join([
             $info->isMp4() ? 'mp4' : $info->formats->first() ?? 'unknown',
             $info->duration !== null ? CarbonInterval::seconds((int) $info->duration)->cascade()->format('%H:%I:%S') : null,
-            $info->bitRate !== null ? round($info->bitRate / 1_000_000, 1).' Mb/s' : null,
+            $info->size !== null ? Number::fileSize($info->size, maxPrecision: 1) : null,
+            $info->bitRate !== null ? Number::format($info->bitRate / 1_000_000, maxPrecision: 1).' Mb/s' : null,
             match ($info->faststart) {
                 true => 'faststart',
                 false => 'not faststart',
@@ -92,7 +94,7 @@ class ProbeMedia extends Command
             $this->join([$stream->codec, $stream->profile, $level !== null ? "L{$level}" : null], ' '),
             "{$stream->width}×{$stream->height}",
             $stream->isAnamorphic() ? "SAR {$stream->sampleAspectRatio?->toString()}" : null,
-            $stream->frameRate !== null ? round($stream->frameRate->value(), 3).' fps' : null,
+            $stream->frameRate !== null ? Number::format($stream->frameRate->value(), maxPrecision: 3).' fps' : null,
             $stream->mayHaveVariableFrameRate() ? 'maybe variable frame rate' : null,
             $stream->rotation !== 0 ? "rotated {$stream->rotation}°" : null,
             "{$stream->bitDepth}-bit {$stream->chromaSubsampling->value}",
@@ -123,8 +125,8 @@ class ProbeMedia extends Command
         return $this->join([
             $this->join([$stream->codec, $stream->profile], ' '),
             $this->join(["{$stream->channels} ch", $stream->channelLayout], ' '),
-            $stream->sampleRate !== null ? ($stream->sampleRate / 1000).' kHz' : null,
-            $stream->bitRate !== null ? round($stream->bitRate / 1000).' kb/s' : null,
+            $stream->sampleRate !== null ? Number::format($stream->sampleRate / 1000, maxPrecision: 1).' kHz' : null,
+            $stream->bitRate !== null ? Number::format($stream->bitRate / 1000, precision: 0).' kb/s' : null,
             $stream->language,
             $stream->title !== null ? "\"{$stream->title}\"" : null,
             $stream->disposition->default ? 'default' : null,
