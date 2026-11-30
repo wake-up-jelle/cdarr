@@ -19,6 +19,8 @@ Each claim below is tagged with how it was established:
 - The development environment as built: devcontainer, bind-mounted checkout, no `.env` (§10.10.1).
 - Authentication and logging should match Sonarr/Radarr (details in `TODO.md`).
 - Auth: keep Fortify, trimmed to what Sonarr-style login needs.
+- Settings live in a `settings` table in `database.sqlite`, read with explicit queries where needed, never autoloaded.
+- Auth model (Radarr-style): one user with username + password, first-run setup instead of registration, "authentication required": Enabled, Disabled for local addresses (Radarr's address list, no bypass when `X-Forwarded-For` is present) or External (a reverse proxy handles auth; no user is stored, requests get an in-memory `GenericUser`, like Radarr's anonymous identity), recovery via an artisan command.
 - License stays MIT: the arr look is re-created, no Sonarr/Radarr files or assets are copied.
 - UI: the classic Sonarr/Radarr look (as in Radarr today and Sonarr v4, not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free.
 

@@ -2,10 +2,9 @@
 
 ## Authentication (match Sonarr/Radarr)
 
-- Authentication modes in the UI: none, disabled for local addresses, and enabled (forms login with username and password).
-- No open registration: the first-run setup creates the single user.
-- Drop email verification and password reset by mail; cdarr doesn't send mail. Recover via the CLI or config instead.
-- Drop the password-confirmation step in front of the Security page; changing the password already asks for the current one.
+- API key in Settings → General → Security, shown and regenerable; needed for webhooks.
+- OIDC as an authentication method.
+- Hide "Log out" when the request was let in without logging in (local address or External).
 
 ## Development environment
 

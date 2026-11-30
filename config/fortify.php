@@ -45,7 +45,7 @@ return [
     |
     */
 
-    'username' => 'email',
+    'username' => 'username',
 
     'email' => 'email',
 
@@ -160,8 +160,6 @@ return [
     |
     */
 
-    'features' => [
-        Features::registration(),
-    ],
+    'features' => [],
 
 ];

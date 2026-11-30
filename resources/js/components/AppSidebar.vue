@@ -14,7 +14,7 @@ import {
     SidebarMenuItem,
 } from '@/components/ui/sidebar';
 import { dashboard } from '@/routes';
-import { edit as editSecurity } from '@/routes/security';
+import { edit as editGeneral } from '@/routes/settings/general';
 import type { NavItem } from '@/types';
 
 const mainNavItems: NavItem[] = [
@@ -25,7 +25,7 @@ const mainNavItems: NavItem[] = [
     },
     {
         title: 'Settings',
-        href: editSecurity(),
+        href: editGeneral(),
         icon: Settings,
     },
 ];
