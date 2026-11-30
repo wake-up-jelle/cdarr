@@ -26,6 +26,13 @@ final readonly class Ratio
         return new self($numerator, $denominator);
     }
 
+    public function simplified(): self
+    {
+        $divisor = self::greatestCommonDivisor($this->numerator, $this->denominator);
+
+        return new self(intdiv($this->numerator, $divisor), intdiv($this->denominator, $divisor));
+    }
+
     public function value(): float
     {
         return $this->numerator / $this->denominator;
@@ -34,5 +41,10 @@ final readonly class Ratio
     public function toString(string $separator = ':'): string
     {
         return $this->numerator.$separator.$this->denominator;
+    }
+
+    private static function greatestCommonDivisor(int $a, int $b): int
+    {
+        return $b === 0 ? $a : self::greatestCommonDivisor($b, $a % $b);
     }
 }

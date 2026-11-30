@@ -2,6 +2,7 @@
 
 use App\Actions\ParseFfprobeOutput;
 use App\Data\MediaInfo;
+use App\Data\PlannedTrack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -95,4 +96,11 @@ function audioTrack(string $codec, int $channels, array $tags = [], array $dispo
         'codec_type' => 'audio', 'codec_name' => $codec, 'channels' => $channels, 'sample_rate' => '48000',
         'profile' => $codec === 'aac' ? 'LC' : null, 'tags' => ['language' => 'eng', ...$tags], 'disposition' => $disposition,
     ];
+}
+
+function plannedOption(PlannedTrack $track, string $name): ?string
+{
+    $position = array_search($name.':'.PlannedTrack::SPECIFIER, $track->options, true);
+
+    return $position === false ? null : $track->options[$position + 1] ?? null;
 }

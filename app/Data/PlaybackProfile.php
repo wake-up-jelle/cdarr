@@ -7,6 +7,7 @@ final readonly class PlaybackProfile
     /**
      * @param  array<int, string>  $videoProfiles
      * @param  array<int, string>  $keptAudioCodecs
+     * @param  array<int, array{aboveWidth: int, aboveHeight: int, maxBitrate: int, level: int}>  $bitrateLadder
      */
     public function __construct(
         public string $name,
@@ -16,6 +17,10 @@ final readonly class PlaybackProfile
         public int $maxLevel,
         public array $videoProfiles,
         public array $keptAudioCodecs,
+        public string $videoPreset,
+        public array $bitrateLadder,
+        public int $stereoBitrate,
+        public int $surroundBitrate,
     ) {}
 
     public static function universal(): self
@@ -28,6 +33,15 @@ final readonly class PlaybackProfile
             maxLevel: 41,
             videoProfiles: ['High', 'Main', 'Baseline', 'Constrained Baseline'],
             keptAudioCodecs: ['aac', 'ac3', 'eac3'],
+            videoPreset: 'medium',
+            bitrateLadder: [
+                ['aboveWidth' => 1920, 'aboveHeight' => 1080, 'maxBitrate' => 12000, 'level' => 51],
+                ['aboveWidth' => 1280, 'aboveHeight' => 720, 'maxBitrate' => 6000, 'level' => 40],
+                ['aboveWidth' => 720, 'aboveHeight' => 576, 'maxBitrate' => 3000, 'level' => 31],
+                ['aboveWidth' => 0, 'aboveHeight' => 0, 'maxBitrate' => 1500, 'level' => 30],
+            ],
+            stereoBitrate: 160,
+            surroundBitrate: 640,
         );
     }
 }

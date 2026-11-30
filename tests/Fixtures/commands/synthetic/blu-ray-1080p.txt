@@ -1,0 +1,43 @@
+# Copy video #0 (h264 1920×1080) as it is.
+# Make an AAC stereo track in English from audio #1 (dts 6 ch), the default track.
+# Convert audio #1 (dts 6 ch) to AC3 6 ch.
+# Drop subtitle #2 (hdmv_pgs_subtitle): MP4 can't hold image subtitles.
+-hide_banner
+-nostdin
+-i
+in.mkv
+-map
+0:0
+-map
+0:1
+-map
+0:1
+-c:v:0
+copy
+-c:a:0
+aac
+-ac:a:0
+2
+-b:a:0
+160k
+-metadata:s:a:0
+handler_name=Stereo
+-disposition:a:0
+default
+-c:a:1
+ac3
+-b:a:1
+640k
+-metadata:s:a:1
+handler_name=DTS-HD MA 5.1
+-disposition:a:1
+0
+-map_metadata
+0
+-map_chapters
+0
+-movflags
++faststart
+-f
+mp4
+out.mp4

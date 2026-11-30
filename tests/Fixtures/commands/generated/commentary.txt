@@ -1,0 +1,49 @@
+# Copy video #0 (h264 1280×720) as it is.
+# Make an AAC stereo track in English from audio #1 (ac3 6 ch), the default track.
+# Copy audio #1 (ac3 6 ch) as it is.
+# Copy audio #2 (aac 2 ch) as it is.
+-hide_banner
+-nostdin
+-i
+in.mkv
+-map
+0:0
+-map
+0:1
+-map
+0:1
+-map
+0:2
+-c:v:0
+copy
+-c:a:0
+aac
+-ac:a:0
+2
+-b:a:0
+160k
+-metadata:s:a:0
+handler_name=Stereo
+-disposition:a:0
+default
+-c:a:1
+copy
+-metadata:s:a:1
+handler_name=Main 5.1
+-disposition:a:1
+0
+-c:a:2
+copy
+-metadata:s:a:2
+handler_name=Director commentary
+-disposition:a:2
+0
+-map_metadata
+0
+-map_chapters
+0
+-movflags
++faststart
+-f
+mp4
+out.mp4

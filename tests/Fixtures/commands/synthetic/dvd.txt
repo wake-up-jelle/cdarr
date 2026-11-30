@@ -1,0 +1,46 @@
+# Encode video #0 to H.264 1024×576, at most 3,000 kb/s: deinterlace and resize to 1024×576.
+# Convert audio #1 (ac3 2 ch) to AAC as the stereo track in English, the default track.
+# Drop subtitle #2 (dvd_subtitle): MP4 can't hold image subtitles.
+-hide_banner
+-nostdin
+-i
+in.mkv
+-map
+0:0
+-map
+0:1
+-filter:v:0
+bwdif=mode=send_frame,scale=1024:576,setsar=1,format=yuv420p
+-c:v:0
+libx264
+-preset:v:0
+medium
+-profile:v:0
+high
+-level:v:0
+3.1
+-crf:v:0
+1
+-maxrate:v:0
+3000k
+-bufsize:v:0
+6000k
+-crf_max:v:0
+25
+-qmax:v:0
+34
+-c:a:0
+aac
+-b:a:0
+160k
+-disposition:a:0
+default
+-map_metadata
+0
+-map_chapters
+0
+-movflags
++faststart
+-f
+mp4
+out.mp4

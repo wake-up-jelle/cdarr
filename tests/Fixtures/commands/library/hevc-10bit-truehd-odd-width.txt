@@ -1,0 +1,67 @@
+# Encode video #0 to H.264 1918×800, at most 6,000 kb/s.
+# Make an AAC stereo track in English from audio #1 (truehd 6 ch), the default track.
+# Convert audio #1 (truehd 6 ch) to AC3 6 ch.
+# Copy audio #2 (ac3 6 ch) as it is.
+# Drop subtitle #3 (hdmv_pgs_subtitle): MP4 can't hold image subtitles.
+# Drop subtitle #4 (hdmv_pgs_subtitle): MP4 can't hold image subtitles.
+-hide_banner
+-nostdin
+-i
+in.mkv
+-map
+0:0
+-map
+0:1
+-map
+0:1
+-map
+0:2
+-filter:v:0
+format=yuv420p
+-c:v:0
+libx264
+-preset:v:0
+medium
+-profile:v:0
+high
+-level:v:0
+4
+-crf:v:0
+1
+-maxrate:v:0
+6000k
+-bufsize:v:0
+12000k
+-crf_max:v:0
+25
+-qmax:v:0
+34
+-c:a:0
+aac
+-ac:a:0
+2
+-b:a:0
+160k
+-metadata:s:a:0
+handler_name=Stereo
+-disposition:a:0
+default
+-c:a:1
+ac3
+-b:a:1
+640k
+-disposition:a:1
+0
+-c:a:2
+copy
+-disposition:a:2
+0
+-map_metadata
+0
+-map_chapters
+0
+-movflags
++faststart
+-f
+mp4
+out.mp4

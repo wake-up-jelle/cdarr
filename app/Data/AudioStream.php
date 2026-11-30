@@ -6,7 +6,10 @@ use Illuminate\Support\Str;
 
 final readonly class AudioStream
 {
-    private const string SECONDARY_TITLE_PATTERN = '/comment|director|description|descriptive/i';
+    private const array SECONDARY_TITLE_WORDS = [
+        'comment', 'coment', 'koment', 'komment', 'коммент', 'コメンタリー', '코멘터리', 'director',
+        'descri', 'deskri', 'deskry', 'hörfilm', 'syntolk', 'synstolk',
+    ];
 
     public function __construct(
         public int $index,
@@ -35,11 +38,13 @@ final readonly class AudioStream
         return $this->disposition->comment
             || $this->disposition->visualImpaired
             || $this->disposition->hearingImpaired
-            || Str::isMatch(self::SECONDARY_TITLE_PATTERN, (string) $this->title);
+            || Str::contains((string) $this->title, self::SECONDARY_TITLE_WORDS, ignoreCase: true);
     }
 
     public function describe(): string
     {
-        return "#{$this->index} ({$this->codec} {$this->channels} ch)";
+        $codec = $this->codec === 'aac' && ! in_array($this->profile, [null, 'LC'], true) ? $this->profile : $this->codec;
+
+        return "#{$this->index} ({$codec} {$this->channels} ch)";
     }
 }

@@ -33,9 +33,9 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] Convert files that don't: H.264, MP4, with deinterlacing, anamorphic correction, downscaling to 1080p and 30 fps and HDR to SDR (§10.4).
 - [ ] Audio: an AAC stereo default track per language (made from the main track, never the commentary), other AAC/AC3/EAC3 tracks kept, DTS/TrueHD/FLAC/PCM converted.
 - [ ] Subtitles: text subtitles kept inside the MP4, image subtitles dropped.
-- [ ] v1's size-aware quality settings per resolution (§3.3).
+- [x] v1's size-aware quality settings per resolution (§3.3).
 - [ ] Mark converted files so they aren't converted twice.
-- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe` and `cdarr:check` exist for single files).
+- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe`, `cdarr:check` and `cdarr:plan` exist for single files).
 
 ### Never lose a file (§10.5)
 
@@ -143,6 +143,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] Keep 50/60 fps and 4K as a profile or setting (the default caps at 30 fps and 1080p).
 - [ ] "Main track only": one AAC stereo track per language, everything else dropped (opt-in).
 - [ ] Extract subtitles to sidecar files with Bazarr/Jellyfin naming (opt-in).
+- [ ] Research the MP4 default-subtitle bug (ffmpeg #9867: with no default subtitle, the first one is marked default anyway) and maybe fix it by clearing the "enabled" bit in the track header after converting.
 - [ ] Dolby Vision sources.
 - [ ] Watch folders outside Sonarr/Radarr.
 - [ ] Warn about arr settings that clash with cdarr, such as media info in file names.

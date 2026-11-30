@@ -1,0 +1,62 @@
+<?php
+
+namespace App\Actions;
+
+use App\Data\FfmpegCommand;
+use App\Data\MediaInfo;
+use App\Data\PlannedTrack;
+use App\Data\PlaybackProfile;
+use App\Enums\ProblemArea;
+use Illuminate\Support\Collection;
+use InvalidArgumentException;
+
+final readonly class BuildFfmpegCommand
+{
+    public function __construct(
+        private CheckPlaybackCompatibility $checkPlaybackCompatibility,
+        private PlanVideoTrack $planVideoTrack,
+        private PlanAudioTracks $planAudioTracks,
+        private PlanSubtitleTracks $planSubtitleTracks,
+    ) {}
+
+    public function handle(MediaInfo $info, PlaybackProfile $profile, string $input, string $output): FfmpegCommand
+    {
+        $video = $info->primaryVideo() ?? throw new InvalidArgumentException("{$info->fileName} has no video track to convert.");
+        $report = $this->checkPlaybackCompatibility->handle($info, $profile);
+
+        $tracks = collect([$this->planVideoTrack->handle($info, $video, $profile, needsEncode: $report->reasonsFor(ProblemArea::Video)->isNotEmpty())])
+            ->concat($this->planAudioTracks->handle($info->audioStreams, $report->mainAudioTracks, $profile))
+            ->concat($this->planSubtitleTracks->handle($info->subtitleStreams));
+
+        $kept = $tracks->reject(fn (PlannedTrack $track): bool => $track->dropped)->values();
+
+        return new FfmpegCommand(
+            arguments: collect(['-hide_banner', '-nostdin', '-i', $input])
+                ->concat($kept->flatMap(fn (PlannedTrack $track): array => ['-map', "0:{$track->source}"]))
+                ->concat($this->optionsByOutputPosition($kept))
+                ->concat([
+                    '-map_metadata', '0',
+                    '-map_chapters', '0',
+                    '-movflags', '+faststart', // moves the index (moov) to the front so players can start before the whole file has arrived
+                    '-f', 'mp4',
+                    $output,
+                ])
+                ->values(),
+            steps: $tracks->map(fn (PlannedTrack $track): string => $track->step)->values(),
+        );
+    }
+
+    /**
+     * @param  Collection<int, PlannedTrack>  $kept
+     * @return Collection<int, string>
+     */
+    private function optionsByOutputPosition(Collection $kept): Collection
+    {
+        return $kept
+            ->groupBy(fn (PlannedTrack $track): string => $track->type)
+            ->flatMap(fn (Collection $tracksOfType): Collection => $tracksOfType->values()->flatMap(
+                fn (PlannedTrack $track, int $position): Collection => $track->optionsAt($position),
+            ))
+            ->values();
+    }
+}

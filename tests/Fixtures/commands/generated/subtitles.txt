@@ -1,0 +1,43 @@
+# Copy video #0 (h264 1280×720) as it is.
+# Copy audio #1 (aac 1 ch) as the AAC stereo track in Japanese, the default track.
+# Keep subtitle #2 (subrip) as MP4 text.
+# Keep subtitle #3 (subrip) as MP4 text.
+-hide_banner
+-nostdin
+-i
+in.mkv
+-map
+0:0
+-map
+0:1
+-map
+0:2
+-map
+0:3
+-c:v:0
+copy
+-c:a:0
+copy
+-disposition:a:0
+default
+-c:s:0
+mov_text
+-metadata:s:s:0
+handler_name=English
+-disposition:s:0
+0
+-c:s:1
+mov_text
+-metadata:s:s:1
+handler_name=Signs
+-disposition:s:1
+forced
+-map_metadata
+0
+-map_chapters
+0
+-movflags
++faststart
+-f
+mp4
+out.mp4

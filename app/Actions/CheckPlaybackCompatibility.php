@@ -121,7 +121,8 @@ final readonly class CheckPlaybackCompatibility
             ->reject(fn (AudioStream $main, string $language): bool => $mainStereo->contains(
                 fn (AudioStream $stream): bool => self::languageOf($stream) === $language,
             ))
-            ->map(fn (AudioStream $main, string $language): string => 'There is no AAC stereo track in '.self::language($language)."; one will be made from {$main->describe()}.");
+            ->map(fn (AudioStream $main, string $language): string => 'There is no AAC stereo track in '.self::language($language).'; '
+                .($main->channels <= 2 ? "audio {$main->describe()} will be converted to AAC." : "one will be made from {$main->describe()}."));
 
         $defaultLanguageHasStereo = ! $missingStereo->has(self::languageOf($default));
 

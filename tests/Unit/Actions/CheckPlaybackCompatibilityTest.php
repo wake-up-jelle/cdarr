@@ -89,8 +89,8 @@ test('explains what is wrong with the audio', function (MediaInfo $info, array $
         'There is no AAC stereo track in English; one will be made from #1 (ac3 6 ch).',
     ]],
     'one track missing per language' => [fn () => mediaInfoFixture('library/h264-near-square-sar-ac3-stereo'), [
-        'There is no AAC stereo track in French; one will be made from #1 (ac3 2 ch).',
-        'There is no AAC stereo track in English; one will be made from #2 (ac3 2 ch).',
+        'There is no AAC stereo track in French; audio #1 (ac3 2 ch) will be converted to AAC.',
+        'There is no AAC stereo track in English; audio #2 (ac3 2 ch) will be converted to AAC.',
     ]],
     'AAC stereo present but not the default' => [fn () => mediaInfoWithStreams([
         compliantVideo(),
@@ -108,7 +108,7 @@ test('explains what is wrong with the audio', function (MediaInfo $info, array $
         compliantVideo(),
         [...audioTrack('aac', 2), 'profile' => 'HE-AAC'],
     ]), [
-        'There is no AAC stereo track in English; one will be made from #1 (aac 2 ch).',
+        'There is no AAC stereo track in English; audio #1 (HE-AAC 2 ch) will be converted to AAC.',
     ]],
     'no audio at all' => [fn () => mediaInfoWithStreams([compliantVideo()]), []],
 ]);
