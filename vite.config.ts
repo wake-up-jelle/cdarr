@@ -44,6 +44,7 @@ export default defineConfig({
                 '**/.claude/**',
                 '**/.cursor/**',
                 '**/.junie/**',
+                '**/reference/**',
                 '**/vendor/**',
             ],
         },
