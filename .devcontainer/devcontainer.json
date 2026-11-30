@@ -15,7 +15,10 @@
                 "Vue.volar",
                 "bradlc.vscode-tailwindcss",
                 "EditorConfig.EditorConfig"
-            ]
+            ],
+            "settings": {
+                "laravel.testRunner.enabled": false
+            }
         }
     }
 }

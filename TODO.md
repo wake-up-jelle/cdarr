@@ -17,7 +17,7 @@
 ## Logging (match Sonarr/Radarr)
 
 - System → Events: log entries in a separate SQLite file (`/config/logs.sqlite`) via a small Monolog handler, pruned on a schedule.
-- System → Log Files: list, view and download the daily files in `/config/log/cdarr/`.
+- System → Log Files: list, view and download the daily files in `/config/log/`.
 - Log level as a setting under Settings → General (default Info).
 - Encode output (ffmpeg command, progress, stderr) stored per job, not in the app log.
 
