@@ -97,7 +97,6 @@ return [
 
     'cipher' => 'AES-256-CBC',
 
-    // Generated once into /config/app.key by the init-cdarr-config s6 service.
     'key' => is_readable('/config/app.key')
         ? trim((string) file_get_contents('/config/app.key'))
         : null,
