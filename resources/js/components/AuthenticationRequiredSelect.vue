@@ -37,7 +37,7 @@ const value = defineModel<string>({ required: true });
         </Select>
         <p
             v-if="value === 'disabled_for_local_addresses'"
-            class="text-sm text-amber-600 dark:text-amber-400"
+            class="text-sm text-warning"
             data-test="local-addresses-notice"
         >
             Devices on your own network (such as 192.168.x.x or 10.x.x.x) get in
@@ -47,7 +47,7 @@ const value = defineModel<string>({ required: true });
         </p>
         <p
             v-else-if="value === 'external'"
-            class="text-sm text-destructive"
+            class="text-sm text-danger"
             data-test="external-authentication-warning"
         >
             cdarr will not ask anyone to log in. Only use this when a reverse

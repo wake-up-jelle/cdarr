@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { HTMLAttributes } from "vue"
-import { Loader2Icon } from "@lucide/vue"
+import { faSpinner } from "@fortawesome/free-solid-svg-icons"
+import { FontAwesomeIcon } from "@fortawesome/vue-fontawesome"
 import { cn } from "@/lib/utils"
 
 const props = defineProps<{
@@ -9,7 +10,7 @@ const props = defineProps<{
 </script>
 
 <template>
-  <Loader2Icon
+  <FontAwesomeIcon :icon="faSpinner"
     role="status"
     aria-label="Loading"
     :class="cn('size-4 animate-spin', props.class)"

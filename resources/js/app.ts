@@ -1,9 +1,12 @@
+import { config as fontAwesomeConfig } from '@fortawesome/fontawesome-svg-core';
 import { createInertiaApp } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
 import SettingsLayout from '@/layouts/settings/Layout.vue';
 import { initializeFlashToast } from '@/lib/flashToast';
+
+fontAwesomeConfig.autoAddCss = false;
 
 const appName = 'cdarr';
 
@@ -29,7 +32,7 @@ void createInertiaApp({
         });
     },
     progress: {
-        color: '#4B5563',
+        color: '#4ade80',
     },
 });
 

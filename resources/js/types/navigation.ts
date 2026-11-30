@@ -1,9 +1,9 @@
 import type { InertiaLinkProps } from '@inertiajs/vue3';
-import type { LucideIcon } from '@lucide/vue';
+import type { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 
 export type NavItem = {
     title: string;
     href: NonNullable<InertiaLinkProps['href']>;
-    icon?: LucideIcon;
+    icon?: IconDefinition;
     isActive?: boolean;
 };

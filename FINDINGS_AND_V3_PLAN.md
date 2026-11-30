@@ -21,8 +21,8 @@ Each claim below is tagged with how it was established:
 - Auth: keep Fortify, trimmed to what Sonarr-style login needs.
 - Settings live in a `settings` table in `database.sqlite`, read with explicit queries where needed, never autoloaded.
 - Auth model (Radarr-style): one user with username + password, first-run setup instead of registration, "authentication required": Enabled, Disabled for local addresses (Radarr's address list, no bypass when `X-Forwarded-For` is present) or External (a reverse proxy handles auth; no user is stored, requests get an in-memory `GenericUser`, like Radarr's anonymous identity), recovery via an artisan command.
-- License stays MIT: the arr look is re-created, no Sonarr/Radarr files or assets are copied.
-- UI: the classic Sonarr/Radarr look (as in Radarr today and Sonarr v4, not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free.
+- License stays MIT: the arr look is re-created, no Sonarr/Radarr files are copied. Exception by the owner's choice: cdarr keeps its v2 logo (the play-shaped mark from v2's `NavLogo.vue`).
+- UI: the classic arr look, mixing Sonarr v4 and Radarr freely to get the best of both (not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free. cdarr's own accent is v2's green (Tailwind `green-400`, `#4ade80`), in place of Radarr's yellow; everything else (palette, fonts, sizes, layout) matches classic Radarr as closely as possible.
 
 **Everything else is a proposal.** That includes the milestones, the planner rules and default profile, the safe-swap protocol, the media-server order, the data model, and all recommendations in §10.11. In particular, D3–D9 are open.
 

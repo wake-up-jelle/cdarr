@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Link, router } from '@inertiajs/vue3';
-import { LogOut } from '@lucide/vue';
+import { faRightFromBracket } from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import {
     SidebarMenu,
     SidebarMenuButton,
@@ -19,7 +20,7 @@ import { logout } from '@/routes';
                     data-test="logout-button"
                     @click="router.flushAll()"
                 >
-                    <LogOut />
+                    <FontAwesomeIcon :icon="faRightFromBracket" />
                     <span>Log out</span>
                 </Link>
             </SidebarMenuButton>
