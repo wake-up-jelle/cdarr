@@ -67,7 +67,7 @@ return [
 
         'daily' => [
             'driver' => 'daily',
-            'path' => '/config/log/cdarr/cdarr.log',
+            'path' => '/config/log/cdarr.log',
             'level' => 'debug',
             'max_files' => 14,
             'replace_placeholders' => true,
