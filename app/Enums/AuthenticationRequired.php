@@ -28,14 +28,13 @@ enum AuthenticationRequired: string
     }
 
     /**
-     * @return list<array{value: string, label: string}>
+     * @return array<int, array{value: string, label: string}>
      */
     public static function options(): array
     {
-        return array_map(
-            fn (self $case): array => ['value' => $case->value, 'label' => $case->label()],
-            self::cases(),
-        );
+        return collect(self::cases())
+            ->map(fn (self $case): array => ['value' => $case->value, 'label' => $case->label()])
+            ->all();
     }
 
     public function label(): string

@@ -1,5 +1,6 @@
 <?php
 
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -44,7 +45,10 @@ expect()->extend('toBeOne', function () {
 |
 */
 
-function something()
+/**
+ * @return array<mixed>
+ */
+function probeFixture(string $name): array
 {
-    // ..
+    return new Filesystem()->json(__DIR__."/Fixtures/probes/{$name}.json", JSON_THROW_ON_ERROR);
 }

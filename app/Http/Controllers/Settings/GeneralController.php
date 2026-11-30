@@ -35,10 +35,9 @@ class GeneralController extends Controller
             }
 
             $user = $request->credentials() ?? new User;
-            $user->fill(array_filter(
-                $request->safe()->only(['username', 'password']),
-                fn (?string $value): bool => filled($value),
-            ))->save();
+            $user->fill(
+                $request->safe()->collect()->only(['username', 'password'])->filter(fn (?string $value): bool => filled($value))->all(),
+            )->save();
 
             return $user;
         });

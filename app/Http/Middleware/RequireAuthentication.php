@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\IpUtils;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -68,9 +69,9 @@ class RequireAuthentication
 
     private function unmapIpv4(string $ip): string
     {
-        $ipv4 = substr($ip, strlen('::ffff:'));
+        $ipv4 = Str::after(Str::lower($ip), '::ffff:');
 
-        return str_starts_with(strtolower($ip), '::ffff:') && filter_var($ipv4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
+        return Str::startsWith(Str::lower($ip), '::ffff:') && filter_var($ipv4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)
             ? $ipv4
             : $ip;
     }

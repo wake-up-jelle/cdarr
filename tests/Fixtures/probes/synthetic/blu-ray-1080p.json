@@ -1,0 +1,49 @@
+{
+  "format": {
+    "bit_rate": "29000000",
+    "duration": "6600.000000",
+    "filename": "blu-ray-1080p.mkv",
+    "format_name": "matroska,webm",
+    "size": "23925000000"
+  },
+  "streams": [
+    {
+      "avg_frame_rate": "24000/1001",
+      "bits_per_raw_sample": "8",
+      "chroma_location": "left",
+      "closed_captions": 1,
+      "codec_name": "h264",
+      "codec_type": "video",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "field_order": "progressive",
+      "height": 1080,
+      "index": 0,
+      "level": 41,
+      "pix_fmt": "yuv420p",
+      "profile": "High",
+      "r_frame_rate": "24000/1001",
+      "refs": 4,
+      "sample_aspect_ratio": "1:1",
+      "tags": { "language": "eng" },
+      "width": 1920
+    },
+    {
+      "channel_layout": "5.1(side)",
+      "channels": 6,
+      "codec_name": "dts",
+      "codec_type": "audio",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 1,
+      "profile": "DTS-HD MA",
+      "sample_rate": "48000",
+      "tags": { "language": "eng", "title": "DTS-HD MA 5.1" }
+    },
+    {
+      "codec_name": "hdmv_pgs_subtitle",
+      "codec_type": "subtitle",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 0, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 2,
+      "tags": { "language": "dut" }
+    }
+  ]
+}

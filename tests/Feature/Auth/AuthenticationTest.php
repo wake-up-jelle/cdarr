@@ -55,7 +55,7 @@ test('users can logout', function () {
 test('users are rate limited', function () {
     $user = User::factory()->create();
 
-    RateLimiter::increment(md5('login'.implode('|', [Str::lower($user->username), '127.0.0.1'])), amount: 5);
+    RateLimiter::increment(md5('login'.Str::lower($user->username).'|127.0.0.1'), amount: 5);
 
     $response = $this->post(route('login.store'), [
         'username' => $user->username,

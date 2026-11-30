@@ -1,0 +1,59 @@
+{
+  "format": {
+    "bit_rate": "16000000",
+    "duration": "3000.000000",
+    "filename": "hdr10-plus.mkv",
+    "format_name": "matroska,webm",
+    "size": "6000000000"
+  },
+  "frames": [
+    {
+      "color_primaries": "bt2020",
+      "color_range": "tv",
+      "color_space": "bt2020nc",
+      "color_transfer": "smpte2084",
+      "height": 2160,
+      "interlaced_frame": 0,
+      "media_type": "video",
+      "pix_fmt": "yuv420p10le",
+      "side_data_list": [
+        { "side_data_type": "Mastering display metadata" },
+        { "side_data_type": "Content light level metadata" },
+        { "side_data_type": "HDR Dynamic Metadata SMPTE2094-40 (HDR10+)" }
+      ],
+      "stream_index": 0,
+      "width": 3840
+    }
+  ],
+  "streams": [
+    {
+      "avg_frame_rate": "24000/1001",
+      "codec_name": "hevc",
+      "codec_type": "video",
+      "color_primaries": "bt2020",
+      "color_range": "tv",
+      "color_space": "bt2020nc",
+      "color_transfer": "smpte2084",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "height": 2160,
+      "index": 0,
+      "level": 153,
+      "pix_fmt": "yuv420p10le",
+      "profile": "Main 10",
+      "r_frame_rate": "24000/1001",
+      "refs": 1,
+      "sample_aspect_ratio": "1:1",
+      "width": 3840
+    },
+    {
+      "channel_layout": "5.1(side)",
+      "channels": 6,
+      "codec_name": "eac3",
+      "codec_type": "audio",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 1,
+      "sample_rate": "48000",
+      "tags": { "language": "eng" }
+    }
+  ]
+}

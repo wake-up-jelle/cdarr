@@ -22,6 +22,7 @@ Each claim below is tagged with how it was established:
 - Settings live in a `settings` table in `database.sqlite`, read with explicit queries where needed, never autoloaded.
 - Auth model (Radarr-style): one user with username + password, first-run setup instead of registration, "authentication required": Enabled, Disabled for local addresses (Radarr's address list, no bypass when `X-Forwarded-For` is present) or External (a reverse proxy handles auth; no user is stored, requests get an in-memory `GenericUser`, like Radarr's anonymous identity), recovery via an artisan command. Settings → General does not ask for the current password, matching Radarr (so a request let in as a local address can change the auth settings).
 - License stays MIT: the arr look is re-created, no Sonarr/Radarr files are copied. Logo: a new v3 logo replaces v2's Sonarr-shaped mark. The mark is a C-shaped loop arrow around a green play triangle; the full logo adds DARR in our own lettering. Files: `public/favicon.svg`, `public/logo-on-dark.svg`, `public/logo-on-light.svg`, `AppLogoIcon.vue` and `AppLogo.vue`.
+- Code layout: Laravel's default folders grouped by type (`Actions`, `Data`, `Enums`, `Exceptions`, `Models`, …), no `Domain` layer or modules (§10.3.1).
 - UI: the classic arr look, mixing Sonarr v4 and Radarr freely to get the best of both (not Sonarr v5's redesign), re-created with Tailwind v4 on shadcn-vue + reka-ui. Icons: Font Awesome Free. cdarr's own accent is v2's green (Tailwind `green-400`, `#4ade80`), in place of Radarr's yellow; everything else (palette, fonts, sizes, layout) matches classic Radarr as closely as possible.
 
 **Everything else is a proposal.** That includes the milestones, the planner rules and default profile, the safe-swap protocol, the media-server order, the data model, and all recommendations in §10.11. In particular, D3–D9 are open.
@@ -421,14 +422,7 @@ Four things set it apart from converterr, transcodarr and the rest. codarr share
 
 ### 10.2 Scope by milestone
 
-| Milestone | Contents | Size |
-|---|---|---|
-| **M0: Decide and seed** | Settle the open decisions (§10.11). Create the repo or branch layout. Commit the fixture-clip generator and a corpus of ffprobe JSONs from your real library (anonymised). Archive v1/v2 as tags. | S |
-| **M1: Engine and artisan CLI** | Fresh Laravel 13 app. `php artisan cdarr:probe`, `cdarr:plan`, `cdarr:run` on a single file or folder, plus `cdarr:report` as a **dry-run compatibility report** over a library (no changes made). Pure planner (plain PHP, no Eloquent) with Pest tests; executor with progress; verify and safe swap; golden tests over generated clips. The Docker image already exists at this stage (§10.3.1), so the encoder is tested inside it from day one. | M |
-| **M2: Service** | Encoder daemon with the persistent job state machine, crash recovery, concurrency, pause and cancel. Sonarr/Radarr webhooks (token-authenticated), scheduled reconciliation sync, rescan after swap, path mapping, API version negotiation. Auth from the starter kit. Minimal UI: Queue, History, Library, Settings, Events, with live progress via Inertia polling. | L |
-| **M3: Ship** | Multi-arch image (amd64 + arm64) on GHCR and Docker Hub, health endpoint, migration notes from v1 (including a **rescue scan for v1's hidden `.file` orphans**). Hardware encoding (VAAPI/QSV/NVENC, plus RKMPP/V4L2 for ARM boards as a stretch) with software fallback. Schedule windows (encode only at night). Media server "refresh this path" for Jellyfin/Emby/Plex. Optional Reverb for push updates. Public beta. | M |
-| **M4: Library quality** | Profile editor in the UI. Re-evaluate the library when a profile changes (via the plan hash in the `cdarr` tag). Priority rules (e.g. full encodes last, newest imports first). Space-savings and progress stats. Notifications (Apprise/webhooks). | M |
-| **M5: Extras** | Multi-version mode (add a `- 1080p H264` version next to a 4K original, which Plex and Jellyfin both support, instead of replacing it). Remote workers. OCR of image subs. *Optional, informational only:* a Jellyfin/Plex "recent transcodes" panel as a sanity check. It never drives decisions. | L |
+The roadmap lives in [TODO.md](TODO.md): features grouped into releases, each one publishable, starting with v1 parity. This document keeps the technical design those features are built on.
 
 ### 10.3 Architecture
 
@@ -453,7 +447,7 @@ flowchart LR
 
 Components:
 
-- **Probe:** runs ffprobe and normalises its output into a typed `MediaInfo` (streams, dispositions, titles, colour, HDR/DV, field order, SAR/DAR, faststart). Faststart is read from the MP4 box headers directly; no `-v trace` scan is needed.
+- **Probe:** runs ffprobe and normalises its output into a typed `MediaInfo` (streams, dispositions, titles, colour, HDR/DV, field order, SAR/DAR, faststart). Faststart is read from the MP4 box headers directly; no `-v trace` scan is needed. Like Jellyfin, ffprobe also decodes the first video frame (`-show_frames -only_first_vframe`, a jellyfin-ffmpeg option), which costs milliseconds and gives three things the headers can't: HDR10+ metadata, a decoder-level interlaced flag, and the real reference-frame count. Without a decoded frame ffprobe reports `refs: 1` for every H.264 stream, which would fool the level-rewrite rule's refs ≤ 4 guard **[verified]**. Further rules taken from Jellyfin's `ProbeResultNormalizer`: a SAR within 1% of square counts as square, "Frame Cropping" side data means not anamorphic, "Display Matrix" gives rotation, MP4 track names come from the `name`/`handler_name` tags, and PNG/BMP/GIF/WebP (or MJPEG without a codec tag) video streams are embedded images.
 - **Profiles:** declarative YAML/JSON, versioned, and editable in the UI later. Built-ins:
   - `universal`: v2's checklist, corrected.
   - `modern-tv`: HEVC/HDR10 allowed, EAC3 5.1 allowed.
@@ -499,11 +493,11 @@ The base image handles PUID/PGID (`abc` user, `lsiown`) and is multi-arch; it is
 | `svc-cdarr-worker` | longrun | `artisan queue:work --queue=default,probe --tries=3` | light jobs: webhook intake, probe, arr sync, notifications, media-server refresh |
 | `svc-cdarr-encoder` | longrun | `artisan cdarr:encoder` | the encode daemon (see below) |
 | `svc-cdarr-scheduler` | longrun | `artisan schedule:work` | reconciliation sync, recycle-bin cleanup, recovery checks |
-| `svc-cdarr-reverb` | longrun (optional, M3) | `artisan reverb:start` | push updates; nginx proxies `/app` to it |
+| `svc-cdarr-reverb` | longrun (optional, release 5) | `artisan reverb:start` | push updates; nginx proxies `/app` to it |
 
 All of them depend on `init-cdarr`. Building with `docker buildx --platform linux/amd64,linux/arm64` on the linuxserver base fixes v1/v2's ARM bug.
 
-ffmpeg: install **jellyfin-ffmpeg** from Alpine community (packaged for x86_64, aarch64 and armv7; confirm it's in 3.24) and point `CDARR_FFMPEG`/`CDARR_FFPROBE` at it. Pin the version in the Dockerfile, and only bump it through a PR that runs the golden tests.
+ffmpeg: install **jellyfin-ffmpeg** from Alpine community (packaged for x86_64, aarch64 and armv7; confirm it's in 3.24) and use its fixed paths in `config/cdarr.php` (no environment variables; the image is the only supported runtime). Pin the version in the Dockerfile, and only bump it through a PR that runs the golden tests.
 
 **Why encodes don't go through `queue:work`**
 
@@ -530,27 +524,26 @@ So encodes get their own table and a small daemon:
 - Light jobs (probe, sync, notify) stay ordinary Laravel queued jobs. They're short, so the default `retry_after` is fine. Give them `ShouldBeUnique` keyed by file to avoid duplicate probes.
 
 **Live updates**
-- **M2:** Inertia v3 polling with partial reloads on the Queue page. It's cheap because the encoder already writes progress once per second.
-- **M3 (optional):** Reverb + Echo for push. That brings back v1's websocket feel, using first-party tooling instead of `beyondcode/laravel-websockets`.
+- **Release 1:** Inertia v3 polling with partial reloads on the Queue page. It's cheap because the encoder already writes progress once per second.
+- **Release 5 (optional):** Reverb + Echo for push. That brings back v1's websocket feel, using first-party tooling instead of `beyondcode/laravel-websockets`.
 
-**Code layout (suggested)**
+**Code layout** (confirmed: Laravel's default folders, grouped by type)
 ```
 app/
-  Domain/Media/        MediaInfo, Stream DTOs (readonly), ProbeParser (ffprobe JSON → MediaInfo)
-  Domain/Profiles/     Profile, UniversalProfile, ModernTvProfile, Accepts() + reasons
-  Domain/Planning/     Planner (pure), Plan, StreamAction enums, FfmpegCommandBuilder (Plan → argv)
-  Domain/Encoding/     EncoderDaemon, JobRunner, ProgressParser, Verifier, SafeSwap, Recovery
-  Integrations/Arr/    ArrClient interface, SonarrClient, RadarrClient (v3/v5 negotiation), webhook payload DTOs
-  Integrations/MediaServers/  Jellyfin, Emby, Plex refreshers
+  Actions/             one class per operation, verb names, a single handle(): AnalyseMediaFile, RunFfprobe, ParseFfprobeOutput, DetectFaststart; later e.g. PlanEncode, BuildFfmpegCommand, VerifyOutput, SwapFile
+  Data/                readonly value objects: MediaInfo, VideoStream, AudioStream, SubtitleStream, Disposition, Ratio; later Plan, Profile
+  Enums/               FieldOrder, DynamicRange, ChromaSubsampling, AuthenticationRequired, …
+  Exceptions/          ProbeFailed, InvalidFfprobeOutput, …
+  Models/              Eloquent models (Setting, User; later items, jobs, …)
   Http/Controllers/    Webhook (api, token auth), Inertia pages
-  Jobs/                ProbeFile, SyncSonarr, SyncRadarr, NotifyArr, RefreshMediaServer
-  Console/Commands/    cdarr:probe|plan|run|report|encoder|rescue-v1
-resources/js/          Vue pages/components (port v2's sidebar/toolbar/page components)
+  Jobs/                queued work: ProbeFile, SyncSonarr, SyncRadarr, NotifyArr, RefreshMediaServer
+  Console/Commands/    cdarr:probe|plan|run|report|encoder|rescue-v1|make-test-clips
+resources/js/          Vue pages/components
 docker/root/etc/s6-overlay/s6-rc.d/…   init-cdarr, svc-cdarr-*
-testdata/              gen.sh (clip recipes), probes/*.json fixtures
+tests/Fixtures/        media/clips/ (made by `cdarr:make-test-clips`), probes/{generated,synthetic,library}/*.json
 ```
 - For the arr clients, either keep v2's small hand-rolled SDK pattern (Laravel HTTP client + resources) or use **Saloon**. Both are fine; a hand-rolled client keeps dependencies down.
-- The `Domain/*` classes don't touch Eloquent, the filesystem or processes, except through small injected interfaces. That keeps the planner and profiles testable as pure PHP, and it's where most of the correctness lives.
+- The decision logic (parsing, profiles, planning) stays free of Eloquent, the filesystem and processes, so it's testable as pure PHP; that's where most of the correctness lives. Actions that run ffprobe/ffmpeg or touch files are kept separate from the ones that decide.
 
 **What to reuse from v2**
 
@@ -651,16 +644,16 @@ There's no "hide the file while it waits" step like v1's. The original stays vis
 
 ### 10.7 Media-server integration
 
-- **M3:** "refresh this path" for Jellyfin/Emby (`/Library/Media/Updated`) and Plex, so the new file shows up immediately.
+- **Release 3:** "refresh this path" for Jellyfin/Emby (`/Library/Media/Updated`) and Plex, so the new file shows up immediately.
   - Plex needs two calls: a partial scan of the folder (`/library/sections/{id}/refresh?path=…`), which picks up a *new* filename, and `PUT /library/metadata/{ratingKey}/analyze`. The partial scan does not re-read a changed file at a path Plex already knows **[codarr: live]**. Never delete and rescan, which loses watch state.
   - Plex auth via the plex.tv PIN flow, storing the long-lived token.
 - **Optionally,** ask the media server whether an item is currently playing before swapping it (§10.5, pre-flight).
-- **Deliberately not a decision input:** session and transcode-reason data (Jellyfin `/Sessions`, Plex `/status/sessions`). It's reactive (the server must have run for a while and problems must already have happened) and blind to clients added later. It may appear in M5 as an informational panel, nothing more.
+- **Deliberately not a decision input:** session and transcode-reason data (Jellyfin `/Sessions`, Plex `/status/sessions`). It's reactive (the server must have run for a while and problems must already have happened) and blind to clients added later. It may appear in release 6 as an informational panel, nothing more.
 
 ### 10.8 UI
 
 Keep the arr look from v2: left sidebar, toolbar, tables. Pages:
-- **Activity:** queue with live progress (Inertia polling in M2, Reverb push optional in M3), and history with restore.
+- **Activity:** queue with live progress (Inertia polling in release 1, Reverb push optional in release 5), and history with restore.
 - **Library:** movies and series, each item showing compliance status, the planned action and its *reasons*.
 - **Report:** dry-run compatibility summary, e.g. "412 files: 300 OK, 80 remux-only, 25 audio-only, 7 full encode; est. 3h20m".
 - **Settings:** General/Auth, Sonarr, Radarr, Media servers, Profiles, Paths, Schedule, Hardware, Notifications.
@@ -768,13 +761,13 @@ docker/dev/root/…/init-cdarr-dev-deps/run   (s6 oneshot, every start: composer
 | `cdarr` | dev container (VS Code attaches here) | 5656, Vite 5173 |
 | `sonarr-dev` | linuxserver Sonarr | 18989 |
 | `radarr-dev` | linuxserver Radarr | 17878 |
-| `jellyfin-dev` (M3) | refresh-path testing | 18096 |
+| `jellyfin-dev` (release 3) | refresh-path testing | 18096 |
 
 The ports are offset so they never collide with the live 8989/7878/8096.
 
 - **Volumes:** apart from the bind-mounted checkout, everything is a named volume: `cdarr-vendor`, `cdarr-node-modules`, `cdarr-config`, `sonarr-config`, `radarr-config`, plus one shared `sandbox` volume with `downloads/` and `media/{tv,movies}`. Nothing from the live homelab is mounted.
 - **Seeding:**
-  - Generate clips with `testdata/gen.sh` into `sandbox/downloads`.
+  - Generate clips with `php artisan cdarr:make-test-clips` and copy them into `sandbox/downloads`.
   - Pre-seed the arrs' `config.xml` with a known dev API key and "auth disabled for local addresses", so no clicking is needed.
   - Add series and movies via their APIs.
 - **Real webhook flow, scripted:** drop a clip in `downloads/` and call the arr's import command over the API. The arr fires a real `Download` webhook at cdarr. Then watch encode → swap → rescan happen end to end.
@@ -786,12 +779,12 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 |---|---|---|---|
 | D1 | **Language/stack** | *Decided:* PHP + Laravel + Vue, s6 multi-process | **Laravel 13 / PHP 8.5 / Inertia v3 + Vue 3 (TS) on `linuxserver/baseimage-alpine` + nginx/php-fpm**, with the services in §10.3.1. If you want something different within PHP, the one alternative worth a look is FrankenPHP (Caddy + PHP in one process) replacing nginx + fpm. It's optional and doesn't change the rest of the plan; the linuxserver base is the better fit for the "looks like the arr containers" goal (§10.9.1). |
 | D2 | **Fresh repo or a new branch here** | *Decided:* `v3` branch in this repo | **Same repo, `v3` branch, later the default.** Keeps the stars and Docker Hub name, and the history tells the story. |
-| D3 | **Default action** | replace (with recycle bin) vs. add alongside as a second version | **Replace + recycle bin** by default (the original cdarr behaviour, arr-friendly). Alongside as an opt-in in M5. |
+| D3 | **Default action** | replace (with recycle bin) vs. add alongside as a second version | **Replace + recycle bin** by default (the original cdarr behaviour, arr-friendly). Alongside as an opt-in in release 6. |
 | D4 | **Default profile** | `universal` (H.264 SDR 1080p AAC 2.0) vs. `modern-tv` | **`universal`**, because it's the only target that's safe for clients you don't own yet. `modern-tv` stays an explicit opt-in for people who knowingly trade compatibility for quality or space. |
 | D5 | **Subtitles default** | sidecar `.srt` vs. embedded `mov_text` vs. drop | **Sidecar** (most compatible), and forced subs always kept. |
 | D6 | **Scope of media servers** | Jellyfin only first vs. Jellyfin + Plex + Emby | **Jellyfin first** (your v2 compose used it; open API), Plex second, Emby comes cheaply with Jellyfin. |
 | D7 | **What to do about v1 now** | hotfix the delete bug (requires fixing the Dockerfile's HandBrake install) vs. a README warning plus a deprecation notice | **README warning now** ("may delete originals if an encode fails; v3 coming") plus pin the Docker Hub description. A hotfix only if people still use it. |
-| D8 | **Personal tool or community project** | Affects docs, telemetry, issue templates, release cadence | Your call. The plan works either way, but "community" makes M3's polish (wizard, docs, multi-arch) mandatory. |
+| D8 | **Personal tool or community project** | Affects docs, telemetry, issue templates, release cadence | Your call. The plan works either way, but "community" makes release 1's polish (docs, multi-arch, v1 migration) mandatory. |
 | D9 | **Container for MKV sources** | always MP4 (path and extension change) vs. keep MKV (path stays stable, which codarr chose) | **Always MP4 for `universal`**: browsers and some TVs only direct-play MP4, and the arr rescan handles an extension change. Keep the container in `modern-tv`. Revisit if the arr contract tests show rescans losing history. |
 
 ### 10.12 Risks
@@ -800,7 +793,7 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 - **Media edge cases** (DV P5, VFR anime, broken timestamps, 4K→1080p subtitle positioning): the fixture corpus plus "failed safely, original untouched" makes these annoying rather than catastrophic.
 - **Hardware encoding variance:** always keep the software path, and probe at boot.
 - **Arr API churn** (v3 → v5): isolate it behind one client interface and negotiate the version.
-- **Your time:** M1 alone (engine + CLI + report) is already a useful, shippable tool. Each milestone ends in something usable.
+- **Your time:** every release in TODO.md ends in something publishable, and release 1 alone replaces v1.
 
 ### 10.13 Proposed next steps
 
@@ -808,8 +801,8 @@ The ports are offset so they never collide with the live 8989/7878/8096.
 2. Add a warning to the v1 README and Docker Hub description about the delete-on-failure bug.
 3. Close or retarget the stale issues: #4 (cause found: ARM), PR #5 (v2 superseded by v3).
 4. Delete the `unrelated` branch (personal scripts).
-5. M0: commit the clip generator from Appendix A as `testdata/gen.sh`. Collect ~50 anonymised ffprobe JSONs from your real library: `ffprobe -v error -print_format json -show_format -show_streams FILE`, with paths and titles stripped.
-6. Start M1 with the planner and its tests, before any UI.
+5. Release 1 groundwork: the clip generator from Appendix A as `php artisan cdarr:make-test-clips`. Collect ~50 anonymised ffprobe JSONs from your real library: `ffprobe -v error -print_format json -show_format -show_streams FILE`, with paths and titles stripped.
+6. Then build release 1, starting with the planner and its tests, before any UI.
 
 ---
 

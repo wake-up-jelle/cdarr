@@ -8,6 +8,20 @@ Guidelines for anyone (human or AI) writing code in this repository.
 
 Confirm every step with the owner before building it. Propose the next step, name the plan section it comes from, and wait for a yes. That a section exists in the plan is not approval. When the owner confirms something, add it to the plan's "Confirmed by the owner" list.
 
+## Laravel first
+
+Use what Laravel offers before plain PHP. When a framework helper does the job, use it, even if it wraps the same PHP function: it reads better, behaves the same everywhere in the codebase, and often adds safety (typed getters, null handling, exceptions instead of `false`).
+
+- Strings: `Str` / `str()` instead of `str_*`, `strtolower`, `preg_match`, `preg_replace`, `explode`, `implode`, `substr`.
+- Arrays: wrap them in a collection (`collect()`) whenever you do more than read a key, instead of `array_map`, `array_filter`, `array_values`, `ksort` and loops that build arrays. Collections cost a little performance; that's acceptable almost everywhere for the clearer, chainable code. Use `Arr` for one-off operations on a plain array.
+- Untyped data such as decoded JSON: `Fluent` (or `Arr`) typed getters instead of `is_array`/`is_numeric` checks and casts.
+- Files: the `File` facade (or `Storage`) instead of `file_get_contents`, `file_put_contents`, `unlink`, `basename`, `pathinfo`, `glob`.
+- Processes and HTTP: `Process` and `Http`, never `exec`, `shell_exec` or curl.
+- Dates and durations: Carbon (`now()`, `CarbonInterval`) instead of `date`/`gmdate`.
+- Tests: Laravel's fakes and test helpers (`Storage::fake()`, `Process::fake()`, `Http::fake()`) instead of temp files and real calls.
+
+Plain PHP is fine where Laravel has nothing equivalent, such as `in_array` on a short constant list, maths (`abs`, `round`, `intdiv`), `json_decode`, and binary data. `Str` counts multibyte characters, so byte-level work (`strlen`, `substr`, `unpack`) and partial reads of large files (`SplFileObject`) stay plain PHP.
+
 ## Comments
 
 No comments by default. Code should explain itself through names, types and structure. If a piece of code needs a comment to be understood, improve the code instead.
@@ -83,7 +97,7 @@ This project has domain-specific skills available in `**/skills/**`. You MUST ac
 
 ## Frontend Bundling
 
-- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev` or `composer run dev`.
+- If a frontend change doesn't show in the UI or you get a "Unable to locate file in Vite manifest" error, run `npm run build` or ask the user to run `npm run dev`.
 
 ## Documentation Files
 

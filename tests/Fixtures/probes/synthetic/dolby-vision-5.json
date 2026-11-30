@@ -1,0 +1,51 @@
+{
+  "format": {
+    "bit_rate": "18500000",
+    "duration": "5400.000000",
+    "filename": "dolby-vision-5.mkv",
+    "format_name": "matroska,webm",
+    "size": "12487500000"
+  },
+  "streams": [
+    {
+      "avg_frame_rate": "24000/1001",
+      "codec_name": "hevc",
+      "codec_type": "video",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "field_order": "progressive",
+      "height": 2160,
+      "index": 0,
+      "level": 153,
+      "pix_fmt": "yuv420p10le",
+      "profile": "Main 10",
+      "r_frame_rate": "24000/1001",
+      "refs": 1,
+      "sample_aspect_ratio": "1:1",
+      "side_data_list": [
+        {
+          "bl_present_flag": 1,
+          "dv_bl_signal_compatibility_id": 0,
+          "dv_level": 6,
+          "dv_profile": 5,
+          "dv_version_major": 1,
+          "dv_version_minor": 0,
+          "el_present_flag": 0,
+          "rpu_present_flag": 1,
+          "side_data_type": "DOVI configuration record"
+        }
+      ],
+      "tags": { "language": "und" },
+      "width": 3840
+    },
+    {
+      "channel_layout": "5.1(side)",
+      "channels": 6,
+      "codec_name": "eac3",
+      "codec_type": "audio",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 1,
+      "sample_rate": "48000",
+      "tags": { "language": "eng" }
+    }
+  ]
+}

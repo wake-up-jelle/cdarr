@@ -1,0 +1,45 @@
+{
+  "format": {
+    "bit_rate": "6500000",
+    "duration": "2700.000000",
+    "filename": "dvd.mkv",
+    "format_name": "matroska,webm",
+    "size": "2193750000"
+  },
+  "streams": [
+    {
+      "avg_frame_rate": "25/1",
+      "codec_name": "mpeg2video",
+      "codec_type": "video",
+      "display_aspect_ratio": "16:9",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "field_order": "tt",
+      "height": 576,
+      "index": 0,
+      "level": 8,
+      "pix_fmt": "yuv420p",
+      "profile": "Main",
+      "r_frame_rate": "25/1",
+      "sample_aspect_ratio": "64:45",
+      "width": 720
+    },
+    {
+      "bit_rate": "192000",
+      "channel_layout": "stereo",
+      "channels": 2,
+      "codec_name": "ac3",
+      "codec_type": "audio",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 1,
+      "sample_rate": "48000",
+      "tags": { "language": "en" }
+    },
+    {
+      "codec_name": "dvd_subtitle",
+      "codec_type": "subtitle",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 0, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 2,
+      "tags": { "language": "en" }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "format": {
+    "bit_rate": "5000000",
+    "duration": "1500.000000",
+    "filename": "frame-cropping.mkv",
+    "format_name": "matroska,webm",
+    "size": "937500000"
+  },
+  "frames": [
+    { "crop_bottom": 140, "crop_left": 0, "crop_right": 0, "crop_top": 140, "height": 1080, "interlaced_frame": 0, "media_type": "video", "pix_fmt": "yuv420p", "stream_index": 0, "width": 1920 }
+  ],
+  "streams": [
+    {
+      "avg_frame_rate": "24000/1001",
+      "codec_name": "h264",
+      "codec_type": "video",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "height": 1080,
+      "index": 0,
+      "level": 40,
+      "pix_fmt": "yuv420p",
+      "profile": "High",
+      "r_frame_rate": "24000/1001",
+      "refs": 4,
+      "sample_aspect_ratio": "4:3",
+      "side_data_list": [
+        { "crop_bottom": 140, "crop_left": 0, "crop_right": 0, "crop_top": 140, "side_data_type": "Frame Cropping" }
+      ],
+      "width": 1920
+    },
+    {
+      "codec_name": "png",
+      "codec_type": "video",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 0, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "height": 600,
+      "index": 1,
+      "pix_fmt": "rgb24",
+      "width": 400
+    },
+    {
+      "channel_layout": "stereo",
+      "channels": 2,
+      "codec_name": "aac",
+      "codec_type": "audio",
+      "disposition": { "attached_pic": 0, "comment": 0, "default": 1, "forced": 0, "hearing_impaired": 0, "visual_impaired": 0 },
+      "index": 2,
+      "profile": "LC",
+      "sample_rate": "48000"
+    }
+  ]
+}
