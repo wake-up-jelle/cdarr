@@ -17,13 +17,10 @@ class GeneralController extends Controller
 {
     public function edit(): Response
     {
-        $authenticationRequired = AuthenticationRequired::current();
-
         return Inertia::render('settings/General', [
-            'authenticationRequired' => $authenticationRequired->value,
+            'authenticationRequired' => AuthenticationRequired::current()->value,
             'authenticationRequiredOptions' => AuthenticationRequired::options(),
             'username' => User::query()->value('username'),
-            'requiresCurrentPassword' => $authenticationRequired !== AuthenticationRequired::External,
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
         ]);
     }

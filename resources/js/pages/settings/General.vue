@@ -4,21 +4,19 @@ import { Form, Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import GeneralController from '@/actions/App/Http/Controllers/Settings/GeneralController';
 import AuthenticationRequiredSelect from '@/components/AuthenticationRequiredSelect.vue';
-import Heading from '@/components/Heading.vue';
-import InputError from '@/components/InputError.vue';
+import FieldSet from '@/components/FieldSet.vue';
+import FormGroup from '@/components/FormGroup.vue';
 import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import type { SelectOption } from '@/types';
 
 const props = defineProps<{
     authenticationRequired: string;
     authenticationRequiredOptions: SelectOption[];
     username: string | null;
-    requiresCurrentPassword: boolean;
     passwordRules: string;
 }>();
 
@@ -31,16 +29,8 @@ const authenticationRequired = ref(props.authenticationRequired);
     <Form
         v-bind="GeneralController.update.form()"
         :options="{ preserveScroll: true }"
-        :reset-on-success="[
-            'password',
-            'password_confirmation',
-            'current_password',
-        ]"
-        :reset-on-error="[
-            'password',
-            'password_confirmation',
-            'current_password',
-        ]"
+        :reset-on-success="['password', 'password_confirmation']"
+        :reset-on-error="['password', 'password_confirmation']"
         class="flex min-h-0 flex-1 flex-col"
         v-slot="{ errors, processing }"
     >
@@ -55,74 +45,74 @@ const authenticationRequired = ref(props.authenticationRequired);
         </PageToolbar>
 
         <PageContentBody>
-            <div class="max-w-xl space-y-6">
-                <Heading
-                    variant="small"
-                    title="Security"
-                    description="Authentication for the web interface"
-                />
-                <AuthenticationRequiredSelect
-                    v-model="authenticationRequired"
-                    :options="authenticationRequiredOptions"
+            <FieldSet legend="Security">
+                <FormGroup
+                    label="Authentication Required"
+                    for="authentication_required"
+                    help-text="When cdarr asks people to log in"
                     :error="errors.authentication_required"
-                />
+                >
+                    <AuthenticationRequiredSelect
+                        v-model="authenticationRequired"
+                        :options="authenticationRequiredOptions"
+                        :invalid="Boolean(errors.authentication_required)"
+                    />
+                </FormGroup>
 
                 <template v-if="authenticationRequired !== 'external'">
-                    <div class="grid gap-2">
-                        <Label for="username">Username</Label>
+                    <FormGroup
+                        label="Username"
+                        for="username"
+                        :error="errors.username"
+                    >
                         <Input
                             id="username"
                             name="username"
                             :default-value="username ?? ''"
                             required
                             autocomplete="username"
+                            :aria-invalid="Boolean(errors.username)"
                         />
-                        <InputError :message="errors.username" />
-                    </div>
+                    </FormGroup>
 
-                    <div class="grid gap-2">
-                        <Label for="password">New password</Label>
+                    <FormGroup
+                        label="Password"
+                        for="password"
+                        :help-text="
+                            username === null
+                                ? undefined
+                                : 'Leave empty to keep the current password'
+                        "
+                        :error="errors.password"
+                    >
                         <PasswordInput
                             id="password"
                             name="password"
                             :required="username === null"
                             autocomplete="new-password"
-                            :placeholder="
-                                username === null
-                                    ? undefined
-                                    : 'Leave empty to keep the current password'
-                            "
                             :passwordrules="passwordRules"
+                            :aria-invalid="Boolean(errors.password)"
                         />
-                        <InputError :message="errors.password" />
-                    </div>
+                    </FormGroup>
 
-                    <div class="grid gap-2">
-                        <Label for="password_confirmation">
-                            Confirm new password
-                        </Label>
+                    <FormGroup
+                        label="Password Confirmation"
+                        for="password_confirmation"
+                        :error="errors.password_confirmation"
+                    >
                         <PasswordInput
                             id="password_confirmation"
                             name="password_confirmation"
                             :required="username === null"
                             autocomplete="new-password"
                             :passwordrules="passwordRules"
+                            :aria-invalid="
+                                Boolean(errors.password_confirmation)
+                            "
                         />
-                        <InputError :message="errors.password_confirmation" />
-                    </div>
+                    </FormGroup>
                 </template>
-
-                <div v-if="requiresCurrentPassword" class="grid gap-2">
-                    <Label for="current_password">Current password</Label>
-                    <PasswordInput
-                        id="current_password"
-                        name="current_password"
-                        required
-                        autocomplete="current-password"
-                    />
-                    <InputError :message="errors.current_password" />
-                </div>
-            </div>
+            </FieldSet>
         </PageContentBody>
     </Form>
 </template>

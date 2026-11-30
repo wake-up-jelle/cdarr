@@ -2,11 +2,10 @@
 import { Form, Head } from '@inertiajs/vue3';
 import { ref } from 'vue';
 import AuthenticationRequiredSelect from '@/components/AuthenticationRequiredSelect.vue';
-import InputError from '@/components/InputError.vue';
+import FormInputHelpText from '@/components/FormInputHelpText.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Spinner } from '@/components/ui/spinner';
 import { store } from '@/routes/setup';
 import type { SelectOption } from '@/types';
@@ -14,7 +13,6 @@ import type { SelectOption } from '@/types';
 defineOptions({
     layout: {
         title: 'Welcome to cdarr',
-        description: 'Choose how cdarr should handle logging in',
     },
 });
 
@@ -33,63 +31,86 @@ const authenticationRequired = ref('enabled');
         v-bind="store.form()"
         :reset-on-error="['password', 'password_confirmation']"
         v-slot="{ errors, processing }"
-        class="flex flex-col gap-6"
     >
-        <div class="grid gap-6">
+        <div class="my-5">
+            <label for="authentication_required" class="mb-1 block">
+                Authentication Required
+            </label>
             <AuthenticationRequiredSelect
                 v-model="authenticationRequired"
                 :options="authenticationRequiredOptions"
-                :error="errors.authentication_required"
+                :invalid="Boolean(errors.authentication_required)"
             />
-
-            <template v-if="authenticationRequired !== 'external'">
-                <div class="grid gap-2">
-                    <Label for="username">Username</Label>
-                    <Input
-                        id="username"
-                        type="text"
-                        name="username"
-                        required
-                        v-focus
-                        autocomplete="username"
-                    />
-                    <InputError :message="errors.username" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password">Password</Label>
-                    <PasswordInput
-                        id="password"
-                        name="password"
-                        required
-                        autocomplete="new-password"
-                        :passwordrules="passwordRules"
-                    />
-                    <InputError :message="errors.password" />
-                </div>
-
-                <div class="grid gap-2">
-                    <Label for="password_confirmation">Confirm password</Label>
-                    <PasswordInput
-                        id="password_confirmation"
-                        name="password_confirmation"
-                        required
-                        autocomplete="new-password"
-                        :passwordrules="passwordRules"
-                    />
-                    <InputError :message="errors.password_confirmation" />
-                </div>
-            </template>
-
-            <Button
-                type="submit"
-                class="mt-2 w-full"
-                :disabled="processing"
-                data-test="setup-button"
+            <FormInputHelpText
+                v-if="errors.authentication_required"
+                variant="error"
             >
-                <Spinner v-if="processing" />
-                Save
-            </Button>
+                {{ errors.authentication_required }}
+            </FormInputHelpText>
         </div>
+
+        <template v-if="authenticationRequired !== 'external'">
+            <div class="my-5">
+                <Input
+                    id="username"
+                    type="text"
+                    name="username"
+                    required
+                    v-focus
+                    autocomplete="username"
+                    placeholder="Username"
+                    aria-label="Username"
+                    :aria-invalid="Boolean(errors.username)"
+                />
+                <FormInputHelpText v-if="errors.username" variant="error">
+                    {{ errors.username }}
+                </FormInputHelpText>
+            </div>
+
+            <div class="my-5">
+                <PasswordInput
+                    id="password"
+                    name="password"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Password"
+                    aria-label="Password"
+                    :passwordrules="passwordRules"
+                    :aria-invalid="Boolean(errors.password)"
+                />
+                <FormInputHelpText v-if="errors.password" variant="error">
+                    {{ errors.password }}
+                </FormInputHelpText>
+            </div>
+
+            <div class="my-5">
+                <PasswordInput
+                    id="password_confirmation"
+                    name="password_confirmation"
+                    required
+                    autocomplete="new-password"
+                    placeholder="Password Confirmation"
+                    aria-label="Password Confirmation"
+                    :passwordrules="passwordRules"
+                    :aria-invalid="Boolean(errors.password_confirmation)"
+                />
+                <FormInputHelpText
+                    v-if="errors.password_confirmation"
+                    variant="error"
+                >
+                    {{ errors.password_confirmation }}
+                </FormInputHelpText>
+            </div>
+        </template>
+
+        <Button
+            type="submit"
+            class="mt-5 w-full py-2.5 text-[13px]"
+            :disabled="processing"
+            data-test="setup-button"
+        >
+            <Spinner v-if="processing" />
+            Save
+        </Button>
     </Form>
 </template>

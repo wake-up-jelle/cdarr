@@ -37,12 +37,6 @@ class GeneralSettingsUpdateRequest extends FormRequest
                 Password::default(),
                 'confirmed',
             ],
-            'current_password' => [
-                Rule::excludeIf(AuthenticationRequired::current() === AuthenticationRequired::External),
-                'required',
-                'string',
-                'current_password',
-            ],
         ];
     }
 

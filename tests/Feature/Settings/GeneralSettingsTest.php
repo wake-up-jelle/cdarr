@@ -28,7 +28,6 @@ test('settings update the username, password and authentication setting', functi
             'username' => 'renamed',
             'password' => 'new-password',
             'password_confirmation' => 'new-password',
-            'current_password' => 'password',
         ])
         ->assertSessionHasNoErrors()
         ->assertRedirect(route('settings.general.edit'));
@@ -48,26 +47,10 @@ test('an empty new password keeps the current password', function () {
             'username' => $user->username,
             'password' => '',
             'password_confirmation' => '',
-            'current_password' => 'password',
         ])
         ->assertSessionHasNoErrors();
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
-});
-
-test('settings are not saved with a wrong current password', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'disabled_for_local_addresses',
-            'username' => 'renamed',
-            'current_password' => 'wrong-password',
-        ])
-        ->assertSessionHasErrors(['current_password' => 'The password is incorrect.']);
-
-    expect($user->refresh()->username)->not->toBe('renamed')
-        ->and(AuthenticationRequired::current())->toBe(AuthenticationRequired::Enabled);
 });
 
 test('guests can not change settings', function () {
@@ -78,14 +61,6 @@ test('guests can not change settings', function () {
     ])->assertRedirect(route('login'));
 
     expect(AuthenticationRequired::current())->toBe(AuthenticationRequired::Enabled);
-});
-
-test('settings can be saved without a current password when authentication is external', function () {
-    AuthenticationRequired::External->save();
-
-    $this->put(route('settings.general.update'), [
-        'authentication_required' => 'external',
-    ])->assertSessionHasNoErrors();
 });
 
 test('switching away from external requires a username and password when none exist', function () {
@@ -120,9 +95,23 @@ test('switching to external keeps the existing credentials', function () {
     $this->actingAs($user)
         ->put(route('settings.general.update'), [
             'authentication_required' => 'external',
-            'current_password' => 'password',
         ])->assertSessionHasNoErrors();
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue()
         ->and(AuthenticationRequired::current())->toBe(AuthenticationRequired::External);
+});
+
+test('settings reject a new password that does not match its confirmation', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'password' => 'new-password',
+            'password_confirmation' => 'other-password',
+        ])
+        ->assertSessionHasErrors(['password' => 'The password field confirmation does not match.']);
+
+    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
 });
