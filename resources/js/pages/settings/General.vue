@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
 import { Form, Head } from '@inertiajs/vue3';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import GeneralController from '@/actions/App/Http/Controllers/Settings/GeneralController';
 import AuthenticationRequiredSelect from '@/components/AuthenticationRequiredSelect.vue';
 import FieldSet from '@/components/FieldSet.vue';
@@ -21,6 +21,10 @@ const props = defineProps<{
 }>();
 
 const authenticationRequired = ref(props.authenticationRequired);
+
+const usesCredentials = computed(
+    () => authenticationRequired.value !== 'external',
+);
 </script>
 
 <template>
@@ -31,15 +35,17 @@ const authenticationRequired = ref(props.authenticationRequired);
         :options="{ preserveScroll: true }"
         :reset-on-success="['password', 'password_confirmation']"
         :reset-on-error="['password', 'password_confirmation']"
+        set-defaults-on-success
         class="flex min-h-0 flex-1 flex-col"
-        v-slot="{ errors, processing }"
+        v-slot="{ errors, processing, isDirty }"
     >
         <PageToolbar>
             <PageToolbarButton
                 type="submit"
-                label="Save Changes"
+                :label="isDirty ? 'Save Changes' : 'No Changes'"
                 :icon="faFloppyDisk"
                 :is-spinning="processing"
+                :is-disabled="!isDirty"
                 data-test="save-settings-button"
             />
         </PageToolbar>
@@ -59,7 +65,7 @@ const authenticationRequired = ref(props.authenticationRequired);
                     />
                 </FormGroup>
 
-                <template v-if="authenticationRequired !== 'external'">
+                <div v-show="usesCredentials">
                     <FormGroup
                         label="Username"
                         for="username"
@@ -69,7 +75,7 @@ const authenticationRequired = ref(props.authenticationRequired);
                             id="username"
                             name="username"
                             :default-value="username ?? ''"
-                            required
+                            :required="usesCredentials"
                             autocomplete="username"
                             :aria-invalid="Boolean(errors.username)"
                         />
@@ -88,7 +94,7 @@ const authenticationRequired = ref(props.authenticationRequired);
                         <PasswordInput
                             id="password"
                             name="password"
-                            :required="username === null"
+                            :required="usesCredentials && username === null"
                             autocomplete="new-password"
                             :passwordrules="passwordRules"
                             :aria-invalid="Boolean(errors.password)"
@@ -103,7 +109,7 @@ const authenticationRequired = ref(props.authenticationRequired);
                         <PasswordInput
                             id="password_confirmation"
                             name="password_confirmation"
-                            :required="username === null"
+                            :required="usesCredentials && username === null"
                             autocomplete="new-password"
                             :passwordrules="passwordRules"
                             :aria-invalid="
@@ -111,7 +117,7 @@ const authenticationRequired = ref(props.authenticationRequired);
                             "
                         />
                     </FormGroup>
-                </template>
+                </div>
             </FieldSet>
         </PageContentBody>
     </Form>

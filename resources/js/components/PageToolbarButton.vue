@@ -23,7 +23,7 @@ withDefaults(
     <button
         :type="type"
         :disabled="isDisabled || isSpinning"
-        class="flex w-min min-w-15 flex-col items-center pt-2 text-center hover:text-brand disabled:text-disabled disabled:hover:text-disabled"
+        class="group flex w-min min-w-15 flex-col items-center pt-2 text-center enabled:hover:text-brand disabled:text-disabled"
     >
         <FontAwesomeIcon
             :icon="isSpinning ? faSpinner : icon"
@@ -32,7 +32,7 @@ withDefaults(
         />
         <span class="flex h-6 items-center overflow-hidden">
             <span
-                class="px-[3px] text-[11px] leading-[12px] text-toolbar-foreground"
+                class="px-[3px] text-[11px] leading-[12px] text-toolbar-foreground group-enabled:group-hover:text-brand group-disabled:text-disabled"
             >
                 {{ label }}
             </span>

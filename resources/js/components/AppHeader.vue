@@ -53,7 +53,7 @@ defineEmits<{
                         <Link
                             :href="logout()"
                             as="button"
-                            class="w-full cursor-pointer"
+                            class="w-full"
                             data-test="logout-button"
                             @click="router.flushAll()"
                         >

@@ -25,11 +25,13 @@ const isActive = computed(
     >
         <Link
             :href="item.href"
-            class="block px-6 py-3 text-sidebar-foreground hover:text-brand focus:text-brand"
-            :class="{
-                'text-brand': isCurrentUrl(item.href),
-                'bg-sidebar-accent': isActive,
-            }"
+            class="block px-6 py-3 hover:text-brand focus:text-brand"
+            :class="[
+                isCurrentUrl(item.href)
+                    ? 'text-brand'
+                    : 'text-sidebar-foreground',
+                { 'bg-sidebar-accent': isActive },
+            ]"
         >
             <span class="mr-[7px] inline-block w-[18px] text-center">
                 <FontAwesomeIcon v-if="item.icon" :icon="item.icon" />
@@ -42,8 +44,12 @@ const isActive = computed(
                 v-for="child in item.children"
                 :key="child.title"
                 :href="child.href"
-                class="block py-2.5 pr-6 pl-[35px] text-sidebar-foreground hover:text-brand focus:text-brand"
-                :class="{ 'text-brand': isCurrentUrl(child.href) }"
+                class="block py-2.5 pr-6 pl-[35px] hover:text-brand focus:text-brand"
+                :class="
+                    isCurrentUrl(child.href)
+                        ? 'text-brand'
+                        : 'text-sidebar-foreground'
+                "
             >
                 {{ child.title }}
             </Link>
