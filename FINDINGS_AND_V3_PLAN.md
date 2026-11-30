@@ -732,7 +732,7 @@ How dev worked before: v1 committed no dev tooling. v2 used Laravel Sail plus on
 
 v3 rules:
 - **Everything runs inside the dev container:** artisan, Pest, composer, npm/Vite, ffmpeg, git. Nothing runs on the host's PHP or node.
-- **Dev is completely separate from the live homelab.** No `/data` mounts, no joining the live arr networks, no live webhooks. Live use happens later by installing a real release into the live stack.
+- **Dev is separate from the live homelab.** No joining the live arr networks, no live webhooks. The one exception, by the owner's choice: the live `/data` library is mounted read-only, so real files can be probed and checked; samples taken from it are anonymised before they enter the repo. Live use happens later by installing a real release into the live stack.
 - **One source of truth:** the checkout is bind-mounted into the container. Only the dependency folders (`vendor/`, `node_modules/`) live in named volumes. That's the pattern VS Code recommends for macOS performance, and it means host PHP/node can't easily run the project. A copy-in-a-volume setup was tried and dropped: with a single repo it only adds a second `.git` and a sync step.
 
 **One repo: the image is part of the product**

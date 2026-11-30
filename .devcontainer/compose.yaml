@@ -11,7 +11,7 @@ services:
             TZ: ${TZ:-Etc/UTC}
         volumes:
             - ..:/app
-            - /data:/data
+            - /data:/data:ro
             - cdarr-vendor:/app/vendor
             - cdarr-node-modules:/app/node_modules
             - cdarr-config:/config
