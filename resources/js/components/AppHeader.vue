@@ -6,6 +6,7 @@ import {
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { Link, router } from '@inertiajs/vue3';
+import AppLogo from '@/components/AppLogo.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import {
     DropdownMenu,
@@ -26,8 +27,8 @@ defineEmits<{
     >
         <div class="flex w-15 shrink-0 items-center pl-5 md:w-[210px]">
             <Link :href="dashboard()" class="flex items-center gap-3">
-                <AppLogoIcon class="size-8 text-white" />
-                <span class="hidden text-xl font-light md:inline">cdarr</span>
+                <AppLogoIcon class="size-8 text-white md:hidden" />
+                <AppLogo class="ml-[26px] hidden h-8 text-white md:block" />
             </Link>
         </div>
 
