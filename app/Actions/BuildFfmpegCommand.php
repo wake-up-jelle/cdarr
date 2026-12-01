@@ -8,6 +8,7 @@ use App\Data\PlannedTrack;
 use App\Data\PlaybackProfile;
 use App\Enums\ProblemArea;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\File;
 use InvalidArgumentException;
 
 final readonly class BuildFfmpegCommand
@@ -24,7 +25,7 @@ final readonly class BuildFfmpegCommand
         $video = $info->primaryVideo() ?? throw new InvalidArgumentException("{$info->fileName} has no video track to convert.");
         $report = $this->checkPlaybackCompatibility->handle($info, $profile);
 
-        $tracks = collect([$this->planVideoTrack->handle($info, $video, $profile, needsEncode: $report->reasonsFor(ProblemArea::Video)->isNotEmpty())])
+        $tracks = collect([$this->planVideoTrack->handle($video, $profile, needsEncode: $report->reasonsFor(ProblemArea::Video)->isNotEmpty())])
             ->concat($this->planAudioTracks->handle($info->audioStreams, $report->mainAudioTracks, $profile))
             ->concat($this->planSubtitleTracks->handle($info->subtitleStreams));
 
@@ -43,7 +44,15 @@ final readonly class BuildFfmpegCommand
                 ])
                 ->values(),
             steps: $tracks->map(fn (PlannedTrack $track): string => $track->step)->values(),
+            tracks: $kept,
+            output: $output,
+            frameRate: $this->planVideoTrack->outputFrameRate($video, $profile) ?? $video->frameRate,
         );
+    }
+
+    public static function defaultOutputFor(string $input): string
+    {
+        return File::dirname($input).'/'.File::name($input).(File::extension($input) === 'mp4' ? '.converted' : '').'.mp4';
     }
 
     /**

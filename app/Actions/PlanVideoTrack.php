@@ -2,8 +2,6 @@
 
 namespace App\Actions;
 
-use App\Data\AudioStream;
-use App\Data\MediaInfo;
 use App\Data\PlannedTrack;
 use App\Data\PlaybackProfile;
 use App\Data\Ratio;
@@ -13,7 +11,7 @@ use InvalidArgumentException;
 
 final class PlanVideoTrack
 {
-    public function handle(MediaInfo $info, VideoStream $video, PlaybackProfile $profile, bool $needsEncode): PlannedTrack
+    public function handle(VideoStream $video, PlaybackProfile $profile, bool $needsEncode): PlannedTrack
     {
         if (! $needsEncode) {
             return new PlannedTrack(
@@ -28,7 +26,6 @@ final class PlanVideoTrack
         [$width, $height] = $this->outputSize($uprightWidth, $uprightHeight, $profile);
         $frameRate = $this->outputFrameRate($video, $profile);
         $rung = $this->ladderRung($width, $height, $profile);
-        $maxBitrate = $this->maxBitrate($info, $video, $rung['maxBitrate']);
         $deinterlace = $video->fieldOrder->isInterlaced() || $video->firstFrameInterlaced === true;
         $resize = $width !== $uprightWidth || $height !== $uprightHeight || $video->isAnamorphic();
 
@@ -55,13 +52,11 @@ final class PlanVideoTrack
                 '-preset:{track}', $profile->videoPreset,
                 '-profile:{track}', 'high',
                 '-level:{track}', (string) ($rung['level'] / 10),
-                '-crf:{track}', '1', // Don Melton's special ratecontrol: aim for near-lossless quality...
-                '-maxrate:{track}', "{$maxBitrate}k", // ...but never spend more than the budget for this resolution...
-                '-bufsize:{track}', ($maxBitrate * 2).'k',
-                '-crf_max:{track}', '25', // ...and when the budget bites, never fall below CRF 25...
-                '-qmax:{track}', '34', // ...or let any frame get worse than QP 34
+                '-crf:{track}', (string) $profile->videoCrf, // constant quality: x264 spends what each scene needs, so simple or already-lean content comes out small
+                '-maxrate:{track}', "{$rung['maxBitrate']}k", // the VBV cap keeps peaks within what weak clients and remote streams can sustain
+                '-bufsize:{track}', ($rung['maxBitrate'] * 2).'k',
             ],
-            step: "Encode video #{$video->index} to H.264 {$width}×{$height}, at most ".Number::format($maxBitrate).' kb/s'
+            step: "Encode video #{$video->index} to H.264 {$width}×{$height} at CRF {$profile->videoCrf}, peaks at most ".Number::format($rung['maxBitrate']).' kb/s'
                 .($changes->isEmpty() ? '' : ': '.$changes->join(', ', ' and ')).'.',
         );
     }
@@ -91,7 +86,7 @@ final class PlanVideoTrack
         return [self::even($width * $scale), self::even($height * $scale)];
     }
 
-    private function outputFrameRate(VideoStream $video, PlaybackProfile $profile): ?Ratio
+    public function outputFrameRate(VideoStream $video, PlaybackProfile $profile): ?Ratio
     {
         $frameRate = $video->frameRate;
 
@@ -112,20 +107,6 @@ final class PlanVideoTrack
         return $rungs->first(fn (array $rung): bool => max($width, $height) > max($rung['aboveWidth'], $rung['aboveHeight'])
             || min($width, $height) > min($rung['aboveWidth'], $rung['aboveHeight']))
             ?? $rungs->last() ?? throw new InvalidArgumentException("The {$profile->name} profile has no bitrate ladder.");
-    }
-
-    private function maxBitrate(MediaInfo $info, VideoStream $video, int $ladderBitrate): int
-    {
-        $audioBitrate = $info->audioStreams->sum(fn (AudioStream $stream): int => $stream->bitRate ?? 0);
-        $sourceBitrate = $video->bitRate ?? ($info->bitRate !== null ? max($info->bitRate - $audioBitrate, 0) : null);
-
-        if ($sourceBitrate === null || $sourceBitrate === 0) {
-            return $ladderBitrate;
-        }
-
-        $sourceKilobits = (int) round($sourceBitrate / 100_000) * 100;
-
-        return min($ladderBitrate, max($sourceKilobits, intdiv($ladderBitrate, 2)));
     }
 
     private static function even(float $value): int

@@ -29,18 +29,18 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 ### Converting files
 
 - [x] Analyse each file and check it against the "plays everywhere" profile, with a plain-language reason for every check it fails (§10.4).
-- [ ] Leave files alone that already play everywhere (v1 re-encoded everything).
-- [ ] Convert files that don't: H.264, MP4, with deinterlacing, anamorphic correction, downscaling to 1080p and 30 fps and HDR to SDR (§10.4).
-- [ ] Audio: an AAC stereo default track per language (made from the main track, never the commentary), other AAC/AC3/EAC3 tracks kept, DTS/TrueHD/FLAC/PCM converted.
-- [ ] Subtitles: text subtitles kept inside the MP4, image subtitles dropped.
-- [x] v1's size-aware quality settings per resolution (§3.3).
+- [x] Leave files alone that already play everywhere (v1 re-encoded everything).
+- [x] Convert files that don't: H.264, MP4, with deinterlacing, anamorphic correction, downscaling to 1080p and 30 fps and HDR to SDR (§10.4).
+- [x] Audio: an AAC stereo default track per language (made from the main track, never the commentary), other AAC/AC3/EAC3 tracks kept, DTS/TrueHD/FLAC/PCM converted.
+- [x] Subtitles: text subtitles kept inside the MP4, image subtitles dropped.
+- [x] Quality that follows the content: constant quality (CRF 22) with v1's per-resolution bitrate cap for peaks (§10.4).
 - [ ] Mark converted files so they aren't converted twice.
-- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe`, `cdarr:check` and `cdarr:plan` exist for single files).
+- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe`, `cdarr:check`, `cdarr:plan` and `cdarr:convert` exist for single files).
 
 ### Never lose a file (§10.5)
 
 - [ ] Check the source is complete, unchanged and there's enough disk space before starting.
-- [ ] Verify the result before it replaces anything; on failure the original stays untouched.
+- [x] Verify the result before it replaces anything; on failure the original stays untouched.
 - [ ] Keep the original in a recycle bin, and replace in one atomic step.
 - [ ] Recover cleanly after a crash or container restart.
 - [ ] Decide D3 (replace or add alongside) and D9 (MKV sources) first.
@@ -137,13 +137,19 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] Settings → Profiles: edit profiles, with built-in "universal" and "modern TV" (D4).
 - [ ] Profiles per series or movie, or through arr tags.
 - [ ] Re-check the library when a profile changes.
-- [ ] Settings → Quality: the quality per resolution, editable.
+- [ ] Settings → Quality: the quality (CRF) value, the encoding speed (x264 preset, e.g. `slow` for about 10% smaller files) and the bitrate cap per resolution, editable; the cap can be switched off.
 - [ ] Keep chapters.
 - [ ] Fix missing and inconsistent language tags.
 - [ ] Keep 50/60 fps and 4K as a profile or setting (the default caps at 30 fps and 1080p).
 - [ ] "Main track only": one AAC stereo track per language, everything else dropped (opt-in).
+- [ ] "Strip surround": drop the surround tracks but keep the AAC stereo tracks and stereo extras such as commentary (opt-in).
+- [ ] "Save space on surround": convert surround tracks above a chosen bitrate, e.g. 768 kb/s EAC3 to EAC3 448 kb/s (opt-in; warn that Dolby Atmos is lost, since no ffmpeg encoder can write it).
 - [ ] Extract subtitles to sidecar files with Bazarr/Jellyfin naming (opt-in).
+- [ ] Burn a forced image subtitle (PGS/VobSub) into the video when the video is re-encoded anyway, so foreign-language dialogue isn't lost when image subtitles are dropped (opt-in).
 - [ ] Research the MP4 default-subtitle bug (ffmpeg #9867: with no default subtitle, the first one is marked default anyway) and maybe fix it by clearing the "enabled" bit in the track header after converting.
+- [ ] Move to jellyfin-ffmpeg 9.x once it's released (or Alpine ships it), and drop the frame-count progress workaround: ffmpeg 7.0–8.1 report progress from the slowest stream, so a sparse subtitle track freezes it (fixed upstream in 9.0).
+- [ ] "Smart quality" (opt-in): pick the CRF per file from a VMAF target (around 93–95) measured on sample encodes, so every title gets the same perceived quality. Needs an ffmpeg with libvmaf next to jellyfin-ffmpeg.
+- [ ] Predict the converted size before encoding (sample encodes) and show it on the "Needs work" page, so files that would grow a lot can be skipped or flagged.
 - [ ] Dolby Vision sources.
 - [ ] Watch folders outside Sonarr/Radarr.
 - [ ] Warn about arr settings that clash with cdarr, such as media info in file names.

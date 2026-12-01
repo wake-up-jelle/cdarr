@@ -18,6 +18,7 @@ final readonly class PlaybackProfile
         public array $videoProfiles,
         public array $keptAudioCodecs,
         public string $videoPreset,
+        public int $videoCrf,
         public array $bitrateLadder,
         public int $stereoBitrate,
         public int $surroundBitrate,
@@ -34,6 +35,7 @@ final readonly class PlaybackProfile
             videoProfiles: ['High', 'Main', 'Baseline', 'Constrained Baseline'],
             keptAudioCodecs: ['aac', 'ac3', 'eac3'],
             videoPreset: 'medium',
+            videoCrf: 22,
             bitrateLadder: [
                 ['aboveWidth' => 1920, 'aboveHeight' => 1080, 'maxBitrate' => 12000, 'level' => 51],
                 ['aboveWidth' => 1280, 'aboveHeight' => 720, 'maxBitrate' => 6000, 'level' => 40],

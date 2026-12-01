@@ -5,6 +5,8 @@ use App\Data\MediaInfo;
 use App\Data\PlannedTrack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 /*
@@ -103,4 +105,20 @@ function plannedOption(PlannedTrack $track, string $name): ?string
     $position = array_search($name.':'.PlannedTrack::SPECIFIER, $track->options, true);
 
     return $position === false ? null : $track->options[$position + 1] ?? null;
+}
+
+function generateClip(string $name, string ...$options): string
+{
+    $path = Storage::path($name);
+
+    Process::run([
+        config()->string('cdarr.ffmpeg'), '-hide_banner', '-loglevel', 'error', '-y',
+        '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25',
+        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+        '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
+        ...$options,
+        $path,
+    ])->throw();
+
+    return $path;
 }

@@ -9,9 +9,21 @@ final readonly class FfmpegCommand
     /**
      * @param  Collection<int, string>  $arguments
      * @param  Collection<int, string>  $steps
+     * @param  Collection<int, PlannedTrack>  $tracks
      */
     public function __construct(
         public Collection $arguments,
         public Collection $steps,
+        public Collection $tracks,
+        public string $output,
+        public ?Ratio $frameRate,
     ) {}
+
+    /**
+     * @param  'v'|'a'|'s'  $type
+     */
+    public function trackCount(string $type): int
+    {
+        return $this->tracks->filter(fn (PlannedTrack $track): bool => $track->type === $type)->count();
+    }
 }

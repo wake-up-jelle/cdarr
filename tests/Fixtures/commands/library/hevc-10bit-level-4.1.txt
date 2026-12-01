@@ -1,4 +1,4 @@
-# Encode video #0 to H.264 1920×1080, at most 6,000 kb/s.
+# Encode video #0 to H.264 1920×1080 at CRF 22, peaks at most 6,000 kb/s.
 # Make an AAC stereo track in English from audio #1 (eac3 6 ch), the default track.
 # Copy audio #1 (eac3 6 ch) as it is.
 # Keep subtitle #2 (subrip) as MP4 text.
@@ -148,15 +148,11 @@ high
 -level:v:0
 4
 -crf:v:0
-1
+22
 -maxrate:v:0
 6000k
 -bufsize:v:0
 12000k
--crf_max:v:0
-25
--qmax:v:0
-34
 -c:a:0
 aac
 -ac:a:0

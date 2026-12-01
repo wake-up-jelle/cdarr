@@ -53,7 +53,7 @@ class PlanMedia extends Command
             return self::FAILURE;
         }
 
-        $output = (string) ($this->argument('output') ?? File::dirname($path).'/'.File::name($path).(File::extension($path) === 'mp4' ? '.converted' : '').'.mp4');
+        $output = (string) ($this->argument('output') ?? BuildFfmpegCommand::defaultOutputFor($path));
         $command = $buildFfmpegCommand->handle($info, $profile, $path, $output);
 
         foreach ($command->steps as $step) {

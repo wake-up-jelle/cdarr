@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\AnalyseMediaFile;
-use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
@@ -11,22 +10,6 @@ beforeEach(function () {
         $this->markTestSkipped('ffmpeg is not installed');
     }
 });
-
-function generateClip(string $name, string ...$options): string
-{
-    $path = Storage::path($name);
-
-    Process::run([
-        config()->string('cdarr.ffmpeg'), '-hide_banner', '-loglevel', 'error', '-y',
-        '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25',
-        '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
-        '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac',
-        ...$options,
-        $path,
-    ])->throw();
-
-    return $path;
-}
 
 test('analyses a real file with ffprobe', function () {
     $path = generateClip('real.mkv');
