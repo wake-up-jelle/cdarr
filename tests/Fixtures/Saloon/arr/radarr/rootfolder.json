@@ -1,0 +1,15 @@
+{
+    "statusCode": 200,
+    "headers": {
+        "Content-Type": "application/json; charset=utf-8",
+        "Date": "Tue, 01 Dec 2026 21:33:00 GMT",
+        "Server": "Kestrel",
+        "Cache-Control": "no-cache, no-store",
+        "Expires": "-1",
+        "Pragma": "no-cache",
+        "Transfer-Encoding": "chunked",
+        "X-Application-Version": "7.0.3.10918"
+    },
+    "data": "[{\"path\":\"/sandbox/media/movies\",\"accessible\":true,\"freeSpace\":85568827392,\"unmappedFolders\":[{\"name\":\"Example Movie (2000)\",\"path\":\"/sandbox/media/movies/Example Movie (2000)\",\"relativePath\":\"Example Movie (2000)\"}],\"id\":1}]",
+    "context": []
+}

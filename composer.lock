@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "6d2170dad82ca99254a0667126c4103c",
+    "content-hash": "74ef9e2a42fa1a09c336f1c0f25a830a",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -4113,6 +4113,160 @@
             },
             "time": "2026-11-14T23:23:20+00:00",
             "published-time": "2026-11-14T23:35:39+00:00"
+        },
+        {
+            "name": "saloonphp/laravel-plugin",
+            "version": "v5.0.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/saloonphp/laravel-plugin.git",
+                "reference": "47d06ef8621a5a25a2041e4a9004d96539db3f34"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/saloonphp/laravel-plugin/zipball/47d06ef8621a5a25a2041e4a9004d96539db3f34",
+                "reference": "47d06ef8621a5a25a2041e4a9004d96539db3f34",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/console": "^12.39.0 || ^13.0",
+                "illuminate/support": "^12.39.0 || ^13.0",
+                "php": "^8.2",
+                "saloonphp/saloon": "^4.0",
+                "symfony/finder": "^7.0 || ^8.0"
+            },
+            "require-dev": {
+                "friendsofphp/php-cs-fixer": "^3.48",
+                "laravel/pulse": "^1.4",
+                "laravel/telescope": "^5.16",
+                "orchestra/testbench": "^10.7 || ^11.0",
+                "pestphp/pest": "^3.0|^4.0",
+                "phpstan/phpstan": "^1.10.57|^2.0.2"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "Saloon": "Saloon\\Laravel\\Facades\\Saloon"
+                    },
+                    "providers": [
+                        "Saloon\\Laravel\\SaloonServiceProvider"
+                    ]
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Saloon\\Laravel\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Sam Carré",
+                    "email": "29132017+Sammyjo20@users.noreply.github.com",
+                    "role": "Developer"
+                }
+            ],
+            "description": "The official Laravel plugin for Saloon",
+            "homepage": "https://github.com/saloonphp/laravel-plugin",
+            "keywords": [
+                "api",
+                "api-integrations",
+                "saloon",
+                "saloonphp",
+                "sdk"
+            ],
+            "support": {
+                "source": "https://github.com/saloonphp/laravel-plugin/tree/v5.0.1"
+            },
+            "time": "2026-09-24T15:22:45+00:00",
+            "published-time": "2026-09-24T15:25:28+00:00"
+        },
+        {
+            "name": "saloonphp/saloon",
+            "version": "v4.5.2",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/saloonphp/saloon.git",
+                "reference": "378856e6b51abec6c938b054dc7943c394f9051e"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/saloonphp/saloon/zipball/378856e6b51abec6c938b054dc7943c394f9051e",
+                "reference": "378856e6b51abec6c938b054dc7943c394f9051e",
+                "shasum": ""
+            },
+            "require": {
+                "guzzlehttp/guzzle": "^7.6 || ^8.0",
+                "guzzlehttp/promises": "^1.5 || ^2.0 || ^3.0",
+                "guzzlehttp/psr7": "^2.0 || ^3.0",
+                "php": "^8.2",
+                "psr/clock": "^1.0",
+                "psr/http-factory": "^1.0",
+                "psr/http-message": "^1.1 || ^2.0"
+            },
+            "conflict": {
+                "sammyjo20/saloon": "*"
+            },
+            "require-dev": {
+                "ext-simplexml": "*",
+                "friendsofphp/php-cs-fixer": "^3.5",
+                "illuminate/collections": "^10.0 || ^11.0 || ^12.0",
+                "league/flysystem": "^3.0",
+                "pestphp/pest": "^2.36.0 || ^3.8.2 || ^4.1.4",
+                "phpstan/phpstan": "^2.1.13",
+                "saloonphp/xml-wrangler": "^1.1",
+                "spatie/invade": "^2.1",
+                "symfony/dom-crawler": "^6.0 || ^7.0",
+                "symfony/var-dumper": "^6.3 || ^7.0"
+            },
+            "suggest": {
+                "illuminate/collections": "Required for the response collect() method.",
+                "saloonphp/xml-wrangler": "Required for the response xmlReader() method.",
+                "symfony/dom-crawler": "Required for the response dom() method.",
+                "symfony/var-dumper": "Required for default debugging drivers."
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Saloon\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Sam Carré",
+                    "email": "29132017+Sammyjo20@users.noreply.github.com",
+                    "role": "Developer"
+                }
+            ],
+            "description": "Build beautiful API integrations and SDKs with Saloon",
+            "homepage": "https://github.com/saloonphp/saloon",
+            "keywords": [
+                "api",
+                "api-integrations",
+                "saloon",
+                "sammyjo20",
+                "sdk"
+            ],
+            "support": {
+                "issues": "https://github.com/saloonphp/saloon/issues",
+                "source": "https://github.com/saloonphp/saloon/tree/v4.5.2"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/sammyjo20",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-11-04T21:55:26+00:00",
+            "published-time": "2026-11-04T22:00:01+00:00"
         },
         {
             "name": "spomky-labs/cbor-php",
@@ -10379,6 +10533,89 @@
             ],
             "time": "2026-11-13T11:10:10+00:00",
             "published-time": "2026-11-13T11:11:23+00:00"
+        },
+        {
+            "name": "saloonphp/lawman",
+            "version": "v6.1.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/saloonphp/lawman.git",
+                "reference": "8fc03156fe6c5f5e1c95d6cfc83a5f310835e8a5"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/saloonphp/lawman/zipball/8fc03156fe6c5f5e1c95d6cfc83a5f310835e8a5",
+                "reference": "8fc03156fe6c5f5e1c95d6cfc83a5f310835e8a5",
+                "shasum": ""
+            },
+            "require": {
+                "pestphp/pest": "^4.0|^5.0",
+                "pestphp/pest-plugin": "^4.0|^5.0",
+                "php": "^8.3"
+            },
+            "replace": {
+                "jonpurvis/lawman": "self.version"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.29",
+                "pestphp/pest-plugin-type-coverage": "^4.0 || ^5.0",
+                "phpstan/phpstan": "^2.2",
+                "rector/rector": "^2.5",
+                "saloonphp/cache-plugin": "^3.1",
+                "saloonphp/pagination-plugin": "^2.0",
+                "saloonphp/rate-limit-plugin": "^2.5",
+                "saloonphp/saloon": "^4.5",
+                "symfony/var-dumper": "^7.0 || ^8.0"
+            },
+            "type": "library",
+            "extra": {
+                "phpstan": {
+                    "includes": [
+                        "extension.neon"
+                    ]
+                }
+            },
+            "autoload": {
+                "files": [
+                    "src/Autoload.php"
+                ],
+                "psr-4": {
+                    "Saloon\\Lawman\\": "src/",
+                    "Tests\\Fixtures\\Arch\\": "tests/Fixtures/Arch"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Jon Purvis",
+                    "homepage": "https://jonathanpurvis.co.uk"
+                }
+            ],
+            "description": "A PestPHP Plugin to help with architecture testing SaloonPHP integrations",
+            "keywords": [
+                "framework",
+                "pest",
+                "php",
+                "plugin",
+                "saloon",
+                "test",
+                "testing",
+                "unit"
+            ],
+            "support": {
+                "source": "https://github.com/saloonphp/lawman/tree/v6.1.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/JonPurvis",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-11-17T22:15:20+00:00",
+            "published-time": "2026-11-17T22:15:41+00:00"
         },
         {
             "name": "sebastian/cli-parser",

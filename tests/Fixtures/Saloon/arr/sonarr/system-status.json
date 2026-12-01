@@ -1,0 +1,15 @@
+{
+    "statusCode": 200,
+    "headers": {
+        "Content-Type": "application\/json; charset=utf-8",
+        "Date": "Tue, 01 Dec 2026 21:33:00 GMT",
+        "Server": "Kestrel",
+        "Cache-Control": "no-cache, no-store",
+        "Expires": "-1",
+        "Pragma": "no-cache",
+        "Transfer-Encoding": "chunked",
+        "X-Application-Version": "4.0.20.3014"
+    },
+    "data": "{\n  \"appName\": \"Sonarr\",\n  \"instanceName\": \"Sonarr\",\n  \"version\": \"4.0.20.3014\",\n  \"buildTime\": \"2026-09-16T16:37:39Z\",\n  \"isDebug\": false,\n  \"isProduction\": true,\n  \"isAdmin\": false,\n  \"isUserInteractive\": true,\n  \"startupPath\": \"\/app\/sonarr\/bin\",\n  \"appData\": \"\/config\",\n  \"osName\": \"alpine\",\n  \"osVersion\": \"3.24.4\",\n  \"isNetCore\": true,\n  \"isLinux\": true,\n  \"isOsx\": false,\n  \"isWindows\": false,\n  \"isDocker\": true,\n  \"mode\": \"console\",\n  \"branch\": \"main\",\n  \"authentication\": \"external\",\n  \"migrationVersion\": 217,\n  \"urlBase\": \"\",\n  \"runtimeVersion\": \"6.0.13\",\n  \"runtimeName\": \".NET\",\n  \"startTime\": \"2026-12-01T21:28:28Z\",\n  \"packageVersion\": \"4.0.20.3014-ls7\",\n  \"packageAuthor\": \"[linuxserver.io](https:\/\/linuxserver.io)\",\n  \"packageUpdateMechanism\": \"docker\",\n  \"databaseVersion\": \"3.53.4\",\n  \"databaseType\": \"sqLite\"\n}",
+    "context": []
+}

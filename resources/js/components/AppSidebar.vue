@@ -2,6 +2,7 @@
 import { faGaugeHigh, faGears } from '@fortawesome/free-solid-svg-icons';
 import AppSidebarItem from '@/components/AppSidebarItem.vue';
 import { dashboard, settings } from '@/routes';
+import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
 import type { NavItem } from '@/types';
 
@@ -19,7 +20,11 @@ const items: NavItem[] = [
         title: 'Settings',
         href: settings(),
         icon: faGears,
-        children: [{ title: 'General', href: editGeneral() }],
+        children: [
+            { title: 'General', href: editGeneral() },
+            { title: 'Sonarr', href: arrIndex('sonarr') },
+            { title: 'Radarr', href: arrIndex('radarr') },
+        ],
     },
 ];
 </script>

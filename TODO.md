@@ -54,8 +54,8 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 ### Sonarr and Radarr (§10.6)
 
-- [ ] Settings → Sonarr and Settings → Radarr with a Test button, API keys never shown to the browser.
-- [ ] Works with every current arr version (Sonarr v4/v5, Radarr v5/v6).
+- [x] Settings → Sonarr and Settings → Radarr with a Test button, API keys never shown to the browser; any number of instances of each (`cdarr:arr-test` checks them from the CLI).
+- [x] Works with every current arr version: the API version is read from the arr (Sonarr v4 on API v3, Sonarr v5 on API v5, Radarr v7 on API v3).
 - [ ] Webhooks for imports, upgrades, renames and deletes, protected by cdarr's API key.
 - [ ] API key in Settings → General → Security, shown and regenerable, with the webhook URLs ready to copy.
 - [ ] Path mapping for setups where cdarr sees the media at a different path, with a check that it works.

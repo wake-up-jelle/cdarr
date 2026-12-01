@@ -5,6 +5,11 @@ services:
         build:
             context: ..
             target: dev
+        depends_on:
+            sonarr-dev:
+                condition: service_healthy
+            radarr-dev:
+                condition: service_healthy
         environment:
             PUID: ${PUID:-1000}
             PGID: ${PGID:-1000}
@@ -36,6 +41,10 @@ services:
             - ${HOME}/cdarr-sandbox:/sandbox
         ports:
             - 127.0.0.1:18989:8989
+        healthcheck:
+            test: curl -fs http://localhost:8989/ping
+            interval: 5s
+            retries: 30
         labels:
             com.centurylinklabs.watchtower.enable: 'false'
 
@@ -52,6 +61,10 @@ services:
             - ${HOME}/cdarr-sandbox:/sandbox
         ports:
             - 127.0.0.1:17878:7878
+        healthcheck:
+            test: curl -fs http://localhost:7878/ping
+            interval: 5s
+            retries: 30
         labels:
             com.centurylinklabs.watchtower.enable: 'false'
 

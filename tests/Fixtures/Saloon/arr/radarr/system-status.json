@@ -1,0 +1,15 @@
+{
+    "statusCode": 200,
+    "headers": {
+        "Content-Type": "application\/json; charset=utf-8",
+        "Date": "Tue, 01 Dec 2026 21:33:00 GMT",
+        "Server": "Kestrel",
+        "Cache-Control": "no-cache, no-store",
+        "Expires": "-1",
+        "Pragma": "no-cache",
+        "Transfer-Encoding": "chunked",
+        "X-Application-Version": "7.0.3.10918"
+    },
+    "data": "{\"appName\":\"Radarr\",\"instanceName\":\"Radarr\",\"version\":\"7.0.3.10918\",\"buildTime\":\"2026-11-15T19:19:14Z\",\"isDebug\":false,\"isProduction\":true,\"isAdmin\":false,\"isUserInteractive\":true,\"startupPath\":\"\/app\/radarr\/bin\",\"appData\":\"\/config\",\"osName\":\"alpine\",\"osVersion\":\"3.24.4\",\"isNetCore\":true,\"isLinux\":true,\"isOsx\":false,\"isWindows\":false,\"isDocker\":true,\"isContainerized\":true,\"mode\":\"console\",\"branch\":\"master\",\"databaseType\":\"sqLite\",\"databaseVersion\":\"3.53.4\",\"authentication\":\"external\",\"migrationVersion\":243,\"urlBase\":\"\",\"runtimeVersion\":\"10.0.15\",\"runtimeName\":\"netcore\",\"startTime\":\"2026-12-01T21:28:28Z\",\"packageVersion\":\"7.0.3.10918-ls329\",\"packageAuthor\":\"[linuxserver.io](https:\/\/linuxserver.io)\",\"packageUpdateMechanism\":\"docker\"}",
+    "context": []
+}

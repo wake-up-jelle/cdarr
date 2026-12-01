@@ -1,0 +1,15 @@
+{
+    "statusCode": 200,
+    "headers": {
+        "Content-Type": "application\/json; charset=utf-8",
+        "Date": "Tue, 01 Dec 2026 21:33:00 GMT",
+        "Server": "Kestrel",
+        "Cache-Control": "no-cache, no-store",
+        "Expires": "-1",
+        "Pragma": "no-cache",
+        "Transfer-Encoding": "chunked",
+        "X-Application-Version": "4.0.20.3014"
+    },
+    "data": "[\n  {\n    \"path\": \"\/sandbox\/media\/tv\",\n    \"accessible\": true,\n    \"freeSpace\": 85568843776,\n    \"unmappedFolders\": [],\n    \"id\": 1\n  }\n]",
+    "context": []
+}
