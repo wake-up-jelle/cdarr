@@ -169,3 +169,56 @@ test('fails when the file does not exist', function () {
 
     Process::assertNothingRan();
 });
+
+test('keeps the replaced original in the recycle bin when asked', function () {
+    $this->travelTo(now()->setDate(2026, 12, 1));
+    fakeMountPoints(Storage::path(''));
+    Storage::put('movie.mkv', 'original');
+    fakeConversion(probeFixture('library/h264-aac-mkv'), mkvConvertedToMp4());
+
+    $this->artisan('cdarr:convert', ['path' => $this->path, '--replace' => true, '--recycle-bin' => true])
+        ->expectsOutputToContain('Replaced with the verified conversion:')
+        ->expectsOutputToContain('The original is in the recycle bin:')
+        ->assertSuccessful();
+
+    Storage::assertExists('movie.mp4');
+    Storage::assertMissing('movie.mkv');
+    expect(Storage::get('.cdarr-recycle/2026-12-01/movie.mkv'))->toBe('original');
+});
+
+test('deletes the replaced original by default', function () {
+    fakeMountPoints(Storage::path(''));
+    fakeConversion(probeFixture('library/h264-aac-mkv'), mkvConvertedToMp4());
+
+    $this->artisan('cdarr:convert', ['path' => $this->path, '--replace' => true])
+        ->expectsOutputToContain('The original was deleted.')
+        ->assertSuccessful();
+
+    Storage::assertExists('movie.mp4');
+    Storage::assertMissing('movie.mkv');
+    Storage::assertMissing('.cdarr-recycle');
+});
+
+test('refuses to replace a file that is not on a mounted volume, before converting', function () {
+    fakeMountPoints();
+
+    $this->artisan('cdarr:convert', ['path' => $this->path, '--replace' => true])
+        ->expectsOutputToContain('it is not on a mounted volume')
+        ->assertFailed();
+
+    Process::assertNotRan(fn (PendingProcess $process): bool => $process->command[0] !== 'findmnt');
+    Storage::assertExists('movie.mkv');
+});
+
+test('rejects options that do not go together', function (array $options, string $error) {
+    Process::fake();
+
+    $this->artisan('cdarr:convert', ['path' => $this->path, ...$options])
+        ->expectsOutputToContain($error)
+        ->assertFailed();
+
+    Process::assertNothingRan();
+})->with([
+    'an output with --replace' => [['output' => '/tmp/movie.mp4', '--replace' => true], 'Leave out the output when using --replace'],
+    '--recycle-bin without --replace' => [['--recycle-bin' => true], '--recycle-bin only works together with --replace'],
+]);

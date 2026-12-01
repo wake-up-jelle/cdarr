@@ -6,10 +6,12 @@ use App\Actions\AnalyseMediaFile;
 use App\Actions\BuildFfmpegCommand;
 use App\Actions\CheckPlaybackCompatibility;
 use App\Actions\ConvertMediaFile;
+use App\Actions\ReplaceOriginal;
 use App\Data\ConversionProgress;
 use App\Data\PlaybackProfile;
 use App\Exceptions\ConversionFailed;
 use App\Exceptions\ProbeFailed;
+use App\Exceptions\ReplaceFailed;
 use Carbon\CarbonInterface;
 use Carbon\CarbonInterval;
 use Illuminate\Console\Attributes\Description;
@@ -18,13 +20,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Number;
 
-#[Signature('cdarr:convert {path : The media file to convert} {output? : Where to write the converted file (default: next to the source, as .mp4)} {--force : Overwrite the output when it already exists}')]
-#[Description('Convert a media file so it plays everywhere, and verify the result. The source is never changed.')]
+#[Signature('cdarr:convert {path : The media file to convert} {output? : Where to write the converted file (default: next to the source, as .mp4)} {--force : Overwrite the output when it already exists} {--replace : Replace the original with the converted file; the original is deleted} {--recycle-bin : With --replace, keep the original in the recycle bin instead of deleting it}')]
+#[Description('Convert a media file so it plays everywhere, and verify the result. The source is only changed with --replace.')]
 class ConvertMedia extends Command
 {
     private const int PROGRESS_STEPS = 1000;
 
-    public function handle(AnalyseMediaFile $analyseMediaFile, CheckPlaybackCompatibility $checkPlaybackCompatibility, ConvertMediaFile $convertMediaFile): int
+    public function handle(AnalyseMediaFile $analyseMediaFile, CheckPlaybackCompatibility $checkPlaybackCompatibility, ConvertMediaFile $convertMediaFile, ReplaceOriginal $replaceOriginal): int
     {
         $path = (string) $this->argument('path');
 
@@ -34,8 +36,14 @@ class ConvertMedia extends Command
             return self::FAILURE;
         }
 
-        $output = (string) ($this->argument('output') ?? BuildFfmpegCommand::defaultOutputFor($path));
-        $outputProblem = $this->outputProblem($path, $output);
+        $replace = (bool) $this->option('replace');
+        $useRecycleBin = (bool) $this->option('recycle-bin');
+        $output = $replace
+            ? ReplaceOriginal::replacementPathFor($path)
+            : (string) ($this->argument('output') ?? BuildFfmpegCommand::defaultOutputFor($path));
+        $outputProblem = $replace
+            ? $this->replaceProblem($replaceOriginal, $path, $useRecycleBin)
+            : $this->outputProblem($path, $output);
 
         if ($outputProblem !== null) {
             $this->components->error($outputProblem);
@@ -78,6 +86,8 @@ class ConvertMedia extends Command
         $this->newLine();
 
         $startedAt = now();
+        $originalSize = File::size($path);
+        $recycled = null;
         $progressBar = $this->output->createProgressBar(self::PROGRESS_STEPS);
         $progressBar->setFormat('  [%bar%] %percent:3s%% %message%');
         $progressBar->setMessage('');
@@ -90,7 +100,7 @@ class ConvertMedia extends Command
         });
 
         try {
-            $convertMediaFile->handle($info, $profile, $command, $output, function (ConversionProgress $progress) use ($progressBar, $info): void {
+            $onProgress = function (ConversionProgress $progress) use ($progressBar, $info): void {
                 $secondsLeft = $progress->secondsLeft($info->duration);
 
                 $progressBar->setMessage(collect([
@@ -99,8 +109,14 @@ class ConvertMedia extends Command
                     $secondsLeft === null ? null : $this->clock($secondsLeft).' left',
                 ])->filter()->join(' · '));
                 $progressBar->setProgress($info->duration ? (int) min(self::PROGRESS_STEPS, $progress->seconds / $info->duration * self::PROGRESS_STEPS) : 0);
-            });
-        } catch (ConversionFailed $exception) {
+            };
+
+            if ($replace) {
+                $recycled = $convertMediaFile->replace($info, $profile, $command, $path, $useRecycleBin, $onProgress);
+            } else {
+                $convertMediaFile->handle($info, $profile, $command, $output, $onProgress);
+            }
+        } catch (ConversionFailed|ReplaceFailed $exception) {
             $progressBar->clear();
             $this->components->error($exception->getMessage());
 
@@ -109,15 +125,39 @@ class ConvertMedia extends Command
 
         $progressBar->finish();
         $this->newLine(2);
-        $this->line('  <fg=green>Converted and verified:</> '.$output);
-        $this->line('  <fg=gray>'.Number::fileSize(File::size($path), 1).' → '.Number::fileSize(File::size($output), 1).' in '.$startedAt->diffForHumans(syntax: CarbonInterface::DIFF_ABSOLUTE, short: true, parts: 2).'</>');
+        $this->line('  <fg=green>'.($replace ? 'Replaced with the verified conversion:' : 'Converted and verified:').'</> '.$output);
+
+        if ($replace) {
+            $this->line($recycled === null ? '  <fg=gray>The original was deleted.</>' : "  <fg=gray>The original is in the recycle bin:</> {$recycled}");
+        }
+
+        $this->line('  <fg=gray>'.Number::fileSize($originalSize, 1).' → '.Number::fileSize(File::size($output), 1).' in '.$startedAt->diffForHumans(syntax: CarbonInterface::DIFF_ABSOLUTE, short: true, parts: 2).'</>');
         $this->newLine();
 
         return self::SUCCESS;
     }
 
+    private function replaceProblem(ReplaceOriginal $replaceOriginal, string $path, bool $useRecycleBin): ?string
+    {
+        if ($this->argument('output') !== null) {
+            return 'Leave out the output when using --replace: the converted file takes the place of the original.';
+        }
+
+        try {
+            $replaceOriginal->recycleBinPathFor($path, $useRecycleBin);
+        } catch (ReplaceFailed $exception) {
+            return $exception->getMessage();
+        }
+
+        return null;
+    }
+
     private function outputProblem(string $path, string $output): ?string
     {
+        if ($this->option('recycle-bin')) {
+            return '--recycle-bin only works together with --replace.';
+        }
+
         if (! File::isDirectory(File::dirname($output))) {
             return 'The output folder does not exist: '.File::dirname($output);
         }

@@ -41,7 +41,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 - [ ] Check the source is complete, unchanged and there's enough disk space before starting.
 - [x] Verify the result before it replaces anything; on failure the original stays untouched.
-- [ ] Keep the original in a recycle bin, and replace in one atomic step.
+- [ ] Replace in one atomic step, optionally keeping the original in a recycle bin (opt-in; `cdarr:convert --replace --recycle-bin` does this for a single file).
 - [ ] Recover cleanly after a crash or container restart.
 - [ ] Decide D3 (replace or add alongside) and D9 (MKV sources) first.
 
@@ -113,7 +113,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] System → Tasks: scheduled tasks with "run now", plus the queued ones.
 - [ ] Health checks with the arrs' warning banner: arr unreachable, path mapping broken, low disk space, encoder down.
 - [ ] Log level setting.
-- [ ] Settings → Media Management: recycle bin location and retention, file permissions.
+- [ ] Settings → Media Management: recycle bin on or off (off by default), its location and retention, file permissions.
 
 ## Release 3: speed and control
 

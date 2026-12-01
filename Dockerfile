@@ -4,6 +4,7 @@ FROM ghcr.io/linuxserver/baseimage-alpine:3.24 AS base
 
 RUN \
   apk add --no-cache \
+    findmnt \
     jellyfin-ffmpeg=7.1.3_p5-r0 \
     nginx \
     php85 \

@@ -5,8 +5,10 @@ use App\Data\MediaInfo;
 use App\Data\PlannedTrack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /*
@@ -121,4 +123,18 @@ function generateClip(string $name, string ...$options): string
     ])->throw();
 
     return $path;
+}
+
+function fakeMountPoints(string ...$mountPoints): void
+{
+    Process::fake(["'findmnt'*" => function (PendingProcess $process) use ($mountPoints) {
+        $target = (string) collect($process->command)->after('--target');
+        $mountPoint = collect($mountPoints)
+            ->map(fn (string $mountPoint): string => rtrim($mountPoint, '/'))
+            ->filter(fn (string $mountPoint): bool => $target === $mountPoint || Str::startsWith($target, "{$mountPoint}/"))
+            ->sortByDesc(fn (string $mountPoint): int => Str::length($mountPoint))
+            ->first() ?? '/';
+
+        return Process::result(output: "{$mountPoint}\n");
+    }]);
 }
