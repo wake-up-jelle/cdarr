@@ -12,6 +12,7 @@ services:
         volumes:
             - ..:/app
             - /data:/data:ro
+            - ${HOME}/cdarr-sandbox:/sandbox
             - cdarr-vendor:/app/vendor
             - cdarr-node-modules:/app/node_modules
             - cdarr-config:/config
@@ -22,8 +23,42 @@ services:
         labels:
             com.centurylinklabs.watchtower.enable: 'false'
 
+    sonarr-dev:
+        image: lscr.io/linuxserver/sonarr:latest
+        environment:
+            PUID: ${PUID:-1000}
+            PGID: ${PGID:-1000}
+            TZ: ${TZ:-Etc/UTC}
+            SONARR__AUTH__APIKEY: 00000000000000000000000000500a77
+            SONARR__AUTH__METHOD: External
+        volumes:
+            - sonarr-config:/config
+            - ${HOME}/cdarr-sandbox:/sandbox
+        ports:
+            - 127.0.0.1:18989:8989
+        labels:
+            com.centurylinklabs.watchtower.enable: 'false'
+
+    radarr-dev:
+        image: lscr.io/linuxserver/radarr:latest
+        environment:
+            PUID: ${PUID:-1000}
+            PGID: ${PGID:-1000}
+            TZ: ${TZ:-Etc/UTC}
+            RADARR__AUTH__APIKEY: 00000000000000000000000000a0aa77
+            RADARR__AUTH__METHOD: External
+        volumes:
+            - radarr-config:/config
+            - ${HOME}/cdarr-sandbox:/sandbox
+        ports:
+            - 127.0.0.1:17878:7878
+        labels:
+            com.centurylinklabs.watchtower.enable: 'false'
+
 volumes:
     cdarr-vendor:
     cdarr-node-modules:
     cdarr-config:
     cdarr-home:
+    sonarr-config:
+    radarr-config:

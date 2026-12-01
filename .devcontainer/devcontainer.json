@@ -1,6 +1,7 @@
 {
     "name": "cdarr",
     "dockerComposeFile": "compose.yaml",
+    "initializeCommand": "mkdir -p \"${localEnv:HOME}/cdarr-sandbox/media/tv\" \"${localEnv:HOME}/cdarr-sandbox/media/movies\" \"${localEnv:HOME}/cdarr-sandbox/downloads\"",
     "service": "cdarr",
     "workspaceFolder": "/app",
     "remoteUser": "abc",
