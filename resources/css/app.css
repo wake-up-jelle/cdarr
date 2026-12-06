@@ -81,6 +81,7 @@
 }
 
 :root {
+    color-scheme: light;
     --radius: 6px;
 
     --brand: #4ade80;
@@ -139,6 +140,7 @@
 }
 
 .dark {
+    color-scheme: dark;
     --background: #202020;
     --foreground: #ccc;
     --card: #333;

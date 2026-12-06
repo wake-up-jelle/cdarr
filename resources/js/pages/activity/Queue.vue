@@ -633,10 +633,10 @@ function cancel(conversion: QueuedConversion): void {
     <Dialog v-model:open="isInspectingOpen">
         <DialogContent
             v-if="inspecting"
-            class="max-h-[90vh] overflow-y-auto sm:max-w-[650px]"
+            class="max-h-[90vh] overflow-x-hidden overflow-y-auto sm:max-w-[650px]"
         >
             <DialogHeader>
-                <DialogTitle class="truncate pr-6">
+                <DialogTitle class="truncate pr-6" :title="inspecting.fileName">
                     {{ inspecting.fileName }}
                 </DialogTitle>
                 <DialogDescription class="font-mono text-xs break-all">

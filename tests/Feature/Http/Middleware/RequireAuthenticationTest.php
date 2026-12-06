@@ -2,6 +2,7 @@
 
 use App\Enums\AuthenticationRequired;
 use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
 
 test('redirects to setup when no user exists', function () {
     $this->get(route('activity.queue'))->assertRedirect(route('setup'));
@@ -13,7 +14,8 @@ test('lets local requests in without logging in when disabled for local addresse
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
         ->get(route('activity.queue'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('canLogout', false));
 
     $this->assertAuthenticatedAs($user);
 })->with([
@@ -64,7 +66,8 @@ test('lets every request in without a user when authentication is external', fun
     $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
         ->withHeader('X-Forwarded-For', '8.8.4.4')
         ->get(route('activity.queue'))
-        ->assertOk();
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('canLogout', false));
 
     $this->assertAuthenticated();
     expect(User::count())->toBe(0);
@@ -74,4 +77,11 @@ test('logging out works when authentication is external', function () {
     AuthenticationRequired::External->save();
 
     $this->post(route('logout'))->assertRedirect('/');
+});
+
+test('allows logging out when the user signed in with a session', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('activity.queue'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->where('canLogout', true));
 });

@@ -4,7 +4,7 @@ import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AppSidebarItem from '@/components/AppSidebarItem.vue';
 import { activity, settings } from '@/routes';
-import { queue } from '@/routes/activity';
+import { history, queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
 import type { NavItem } from '@/types';
@@ -23,7 +23,10 @@ const items = computed<NavItem[]>(() => [
         href: activity(),
         icon: faClock,
         badge: queueCount.value,
-        children: [{ title: 'Queue', href: queue(), badge: queueCount.value }],
+        children: [
+            { title: 'Queue', href: queue(), badge: queueCount.value },
+            { title: 'History', href: history() },
+        ],
     },
     {
         title: 'Settings',

@@ -35,6 +35,7 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            'canLogout' => fn (): bool => $request->user() !== null && ! (bool) $request->attributes->get('auth_bypassed', false),
             'queueCount' => fn (): int => $request->user() !== null
                 ? Conversion::query()->whereIn('status', ConversionStatus::active())->count()
                 : 0,

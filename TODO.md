@@ -65,10 +65,10 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 ### UI
 
 - [x] Activity → Queue with live progress, speed and ETA.
-- [ ] Activity → History with the result and reason for every file.
+- [x] Activity → History with the result and reason for every file.
 - [ ] Restore the original from History.
 - [ ] System → Status: version, ffmpeg, paths and disk space.
-- [ ] Hide "Log out" when the request was let in without logging in.
+- [x] Hide "Log out" when the request was let in without logging in.
 
 ### Publish
 

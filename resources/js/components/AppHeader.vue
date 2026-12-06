@@ -5,7 +5,8 @@ import {
     faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
-import { Link, router } from '@inertiajs/vue3';
+import { Link, router, usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppLogo from '@/components/AppLogo.vue';
 import AppLogoIcon from '@/components/AppLogoIcon.vue';
 import {
@@ -20,6 +21,9 @@ import { queue } from '@/routes/activity';
 defineEmits<{
     toggleSidebar: [];
 }>();
+
+const page = usePage<{ canLogout?: boolean }>();
+const canLogout = computed(() => page.props.canLogout ?? false);
 </script>
 
 <template>
@@ -43,7 +47,7 @@ defineEmits<{
         </button>
 
         <div class="flex flex-1 justify-end pr-5">
-            <DropdownMenu>
+            <DropdownMenu v-if="canLogout">
                 <DropdownMenuTrigger
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
                     aria-label="Actions"

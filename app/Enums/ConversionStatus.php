@@ -21,6 +21,14 @@ enum ConversionStatus: string
         return [self::Queued, self::Converting, self::Verifying, self::Replacing];
     }
 
+    /**
+     * @return array<int, self>
+     */
+    public static function finished(): array
+    {
+        return [self::Done, self::Skipped, self::Failed, self::Cancelled];
+    }
+
     public function isActive(): bool
     {
         return in_array($this, self::active(), true);

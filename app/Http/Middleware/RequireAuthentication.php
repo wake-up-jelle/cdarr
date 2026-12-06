@@ -39,6 +39,7 @@ class RequireAuthentication
 
         if ($authenticationRequired === AuthenticationRequired::External) {
             Auth::setUser(new GenericUser(['id' => 0, 'remember_token' => null]));
+            $request->attributes->set('auth_bypassed', true);
 
             return $next($request);
         }
@@ -51,6 +52,7 @@ class RequireAuthentication
 
         if ($authenticationRequired === AuthenticationRequired::DisabledForLocalAddresses && $this->isDirectLocalRequest($request)) {
             Auth::setUser($user);
+            $request->attributes->set('auth_bypassed', true);
 
             return $next($request);
         }
