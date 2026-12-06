@@ -17,6 +17,14 @@ Before proposing how to build a step, and before building it, check how the exis
 
 Put what you found in the proposal: how each one handles it (names, states, tables, flows), with file paths, and what that means for cdarr. Then the owner decides with that context. Where Sonarr or Radarr already have a matching concept, prefer their names and behaviour.
 
+## User experience first
+
+There is no clear de facto conversion tool in the *arr ecosystem yet. The way cdarr earns that spot is by giving users the **best, smoothest, and most familiar user experience** — UI and UX matter more than internal technical cleverness.
+
+- **Match Radarr and Sonarr wherever possible:** reuse their layouts, terminology, states, icons, modals, badges, and flows so *arr users immediately feel at home instead of having to learn a new tool.
+- **Design first-run and core flows with care:** guide users clearly, explain *why* an action or setting matters in plain language, prefill sensible defaults, automate repetitive setup steps (like registering webhooks), and make status and failure recovery obvious.
+- **Never settle for "technically works" if the UI feels rough:** if a technical shortcut makes the UX clunky, confusing, or unfamiliar, fix the UX and adapt the implementation to support it.
+
 ## Laravel first
 
 Use what Laravel offers before plain PHP. When a framework helper does the job, use it, even if it wraps the same PHP function: it reads better, behaves the same everywhere in the codebase, and often adds safety (typed getters, null handling, exceptions instead of `false`).

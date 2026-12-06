@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\EnsureApiKey;
 use App\Enums\AuthenticationRequired;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\GeneralSettingsUpdateRequest;
@@ -15,13 +16,14 @@ use Inertia\Response;
 
 class GeneralController extends Controller
 {
-    public function edit(): Response
+    public function edit(EnsureApiKey $ensureApiKey): Response
     {
         return Inertia::render('settings/General', [
             'authenticationRequired' => AuthenticationRequired::current()->value,
             'authenticationRequiredOptions' => AuthenticationRequired::options(),
             'username' => User::query()->value('username'),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
+            'apiKey' => $ensureApiKey->handle(),
         ]);
     }
 

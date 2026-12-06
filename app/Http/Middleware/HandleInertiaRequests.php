@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Enums\ConversionStatus;
+use App\Models\Conversion;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -24,5 +26,18 @@ class HandleInertiaRequests extends Middleware
     public function version(Request $request): ?string
     {
         return parent::version($request);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function share(Request $request): array
+    {
+        return [
+            ...parent::share($request),
+            'queueCount' => fn (): int => $request->user() !== null
+                ? Conversion::query()->whereIn('status', ConversionStatus::active())->count()
+                : 0,
+        ];
     }
 }

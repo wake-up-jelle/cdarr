@@ -28,7 +28,7 @@ test('users can authenticate with their username', function () {
     ]);
 
     $this->assertAuthenticatedAs($user);
-    $response->assertRedirect(route('dashboard', absolute: false));
+    $response->assertRedirect(route('activity.queue', absolute: false));
 });
 
 test('users can not authenticate with invalid password', function () {
@@ -65,8 +65,8 @@ test('users are rate limited', function () {
     $response->assertTooManyRequests();
 });
 
-test('login screen redirects to the dashboard when authentication is external', function () {
+test('login screen redirects to the queue when authentication is external', function () {
     AuthenticationRequired::External->save();
 
-    $this->get(route('login'))->assertRedirect(route('dashboard'));
+    $this->get(route('login'))->assertRedirect(route('activity.queue'));
 });

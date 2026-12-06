@@ -37,6 +37,6 @@ class SetupController extends Controller
             $request->session()->regenerate();
         }
 
-        return to_route('dashboard');
+        return to_route('activity.queue');
     }
 }

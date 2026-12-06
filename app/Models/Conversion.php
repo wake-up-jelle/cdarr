@@ -7,14 +7,18 @@ use Database\Factories\ConversionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\File;
 
 /**
  * @property int $id
+ * @property int|null $arr_connection_id
+ * @property int|null $arr_entity_id
  * @property string $path
  * @property ConversionStatus $status
  * @property array<int, string>|null $steps
+ * @property array<int, array{area: string, label: string, passed: bool, detail: string}>|null $checks
  * @property string|null $command
  * @property float|null $duration
  * @property float|null $seconds_done
@@ -28,11 +32,19 @@ use Illuminate\Support\Facades\File;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['path', 'status', 'steps', 'command', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
+#[Fillable(['arr_connection_id', 'arr_entity_id', 'path', 'status', 'steps', 'checks', 'command', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
 class Conversion extends Model
 {
     /** @use HasFactory<ConversionFactory> */
     use HasFactory;
+
+    /**
+     * @return BelongsTo<ArrConnection, $this>
+     */
+    public function arrConnection(): BelongsTo
+    {
+        return $this->belongsTo(ArrConnection::class);
+    }
 
     public function secondsLeft(): ?float
     {
@@ -71,6 +83,7 @@ class Conversion extends Model
         return [
             'status' => ConversionStatus::class,
             'steps' => 'array',
+            'checks' => 'array',
             'duration' => 'float',
             'seconds_done' => 'float',
             'speed' => 'float',

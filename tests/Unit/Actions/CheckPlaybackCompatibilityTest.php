@@ -144,3 +144,13 @@ test('notes that ASS subtitles lose their styling without counting it as a probl
     expect($report->notes->all())->toBe(['Subtitle #2 is ASS; it will become plain text and lose its styling.'])
         ->and($report->playsEverywhere())->toBeTrue();
 });
+
+test('records both passed and failed checks for the UI', function () {
+    $report = checkUniversal(mediaInfoFixture('generated/hdr10'));
+
+    $failedLabels = $report->checks->reject->passed->pluck('label')->values()->all();
+    $passedLabels = $report->checks->filter->passed->pluck('label')->values()->all();
+
+    expect($failedLabels)->toContain('Video codec', 'Resolution', 'Bit depth', 'Dynamic range')
+        ->and($passedLabels)->toContain('Frame rate', 'Chroma', 'Scan type', 'Pixel aspect');
+});

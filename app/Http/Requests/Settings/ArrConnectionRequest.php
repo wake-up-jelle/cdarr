@@ -28,8 +28,10 @@ class ArrConnectionRequest extends FormRequest
                     ->ignore($connection instanceof ArrConnection ? $connection : null),
             ],
             'url' => ['required', 'url:http,https', 'max:255'],
+            'cdarr_url' => ['nullable', 'url:http,https', 'max:255'],
             'api_key' => [Rule::requiredIf(! $connection instanceof ArrConnection), 'nullable', 'string', 'max:100'],
             'enabled' => ['required', 'boolean'],
+            'setup_webhook' => ['sometimes', 'boolean'],
         ];
     }
 
@@ -40,6 +42,7 @@ class ArrConnectionRequest extends FormRequest
     {
         return [
             'url' => 'URL',
+            'cdarr_url' => 'cdarr URL',
             'api_key' => 'API key',
         ];
     }

@@ -25,7 +25,7 @@ Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
     ->name('logout');
 
 Route::middleware(RequireAuthentication::class)->group(function () {
-    Route::inertia('/', 'Dashboard')->name('dashboard');
+    Route::redirect('/', '/activity/queue')->name('home');
 });
 
 require __DIR__.'/activity.php';

@@ -14,7 +14,8 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { dashboard, logout } from '@/routes';
+import { logout } from '@/routes';
+import { queue } from '@/routes/activity';
 
 defineEmits<{
     toggleSidebar: [];
@@ -26,7 +27,7 @@ defineEmits<{
         class="z-30 flex h-15 shrink-0 items-center bg-header text-header-foreground"
     >
         <div class="flex w-15 shrink-0 items-center pl-5 md:w-[210px]">
-            <Link :href="dashboard()" class="flex items-center gap-3">
+            <Link :href="queue()" class="flex items-center gap-3">
                 <AppLogoIcon class="size-8 text-white md:hidden" />
                 <AppLogo class="ml-[26px] hidden h-8 text-white md:block" />
             </Link>

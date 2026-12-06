@@ -2,8 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Actions\EnsureApiKey;
+use App\Actions\SetupArrWebhook;
 use App\Data\ArrRootFolder;
 use App\Enums\ArrType;
+use App\Exceptions\ArrConnectionFailed;
 use App\Http\Integrations\Arr\Requests\AddRootFolder;
 use App\Http\Integrations\Arr\Requests\GetRootFolders;
 use App\Models\ArrConnection;
@@ -12,23 +15,33 @@ use Saloon\Exceptions\SaloonException;
 
 class SandboxSeeder extends Seeder
 {
+    private const string CDARR_SANDBOX_URL = 'http://cdarr:5656';
+
     private const array SANDBOX = [
         'sonarr' => ['url' => 'http://sonarr-dev:8989', 'api_key' => '00000000000000000000000000500a77', 'root_folder' => '/sandbox/media/tv'],
         'radarr' => ['url' => 'http://radarr-dev:7878', 'api_key' => '00000000000000000000000000a0aa77', 'root_folder' => '/sandbox/media/movies'],
     ];
 
+    public function __construct(
+        private readonly EnsureApiKey $ensureApiKey,
+        private readonly SetupArrWebhook $setupArrWebhook,
+    ) {}
+
     /**
-     * Connect cdarr to the sandbox Sonarr and Radarr from .devcontainer/compose.yaml and give them their root folders.
+     * Connect cdarr to the sandbox Sonarr and Radarr from .devcontainer/compose.yaml, give them their root folders and register the webhooks.
      */
     public function run(): void
     {
+        $apiKey = $this->ensureApiKey->handle();
+
         foreach (self::SANDBOX as $type => $sandbox) {
             $connection = ArrConnection::query()->firstOrCreate(
                 ['type' => ArrType::from($type), 'name' => ArrType::from($type)->label().' (sandbox)'],
-                ['url' => $sandbox['url'], 'api_key' => $sandbox['api_key'], 'api_version' => 'v3', 'enabled' => true],
+                ['url' => $sandbox['url'], 'cdarr_url' => self::CDARR_SANDBOX_URL, 'api_key' => $sandbox['api_key'], 'api_version' => 'v3', 'enabled' => true],
             );
 
             $this->ensureRootFolder($connection, $sandbox['root_folder']);
+            $this->ensureWebhook($connection, $apiKey);
         }
     }
 
@@ -48,6 +61,19 @@ class SandboxSeeder extends Seeder
             $connector->send(new AddRootFolder($apiVersion, $path));
         } catch (SaloonException $exception) {
             $this->command?->warn("Could not give {$connection->name} the root folder {$path}: {$exception->getMessage()}");
+        }
+    }
+
+    private function ensureWebhook(ArrConnection $connection, string $apiKey): void
+    {
+        $cdarrUrl = $connection->cdarr_url ?? self::CDARR_SANDBOX_URL;
+        $webhookUrl = "{$cdarrUrl}/api/v1/webhook/{$connection->id}?apikey={$apiKey}";
+
+        try {
+            // init-cdarr-dev-seed runs before nginx/php-fpm start, so forceSave skips the arr's live callback test
+            $this->setupArrWebhook->handle($connection, $webhookUrl, forceSave: true);
+        } catch (ArrConnectionFailed $exception) {
+            $this->command?->warn("Could not register cdarr webhook in {$connection->name}: {$exception->getMessage()}");
         }
     }
 }

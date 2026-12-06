@@ -25,7 +25,7 @@ const isActive = computed(
     >
         <Link
             :href="item.href"
-            class="block px-6 py-3 hover:text-brand focus:text-brand"
+            class="flex items-center justify-between px-6 py-3 hover:text-brand focus:text-brand"
             :class="[
                 isCurrentUrl(item.href)
                     ? 'text-brand'
@@ -33,10 +33,18 @@ const isActive = computed(
                 { 'bg-sidebar-accent': isActive },
             ]"
         >
-            <span class="mr-[7px] inline-block w-[18px] text-center">
-                <FontAwesomeIcon v-if="item.icon" :icon="item.icon" />
+            <span>
+                <span class="mr-[7px] inline-block w-[18px] text-center">
+                    <FontAwesomeIcon v-if="item.icon" :icon="item.icon" />
+                </span>
+                {{ item.title }}
             </span>
-            {{ item.title }}
+            <span
+                v-if="!isActive && item.badge && item.badge > 0"
+                class="rounded-full bg-primary px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary-foreground"
+            >
+                {{ item.badge }}
+            </span>
         </Link>
 
         <template v-if="isActive">
@@ -44,14 +52,20 @@ const isActive = computed(
                 v-for="child in item.children"
                 :key="child.title"
                 :href="child.href"
-                class="block py-2.5 pr-6 pl-[35px] hover:text-brand focus:text-brand"
+                class="flex items-center justify-between py-2.5 pr-6 pl-[35px] hover:text-brand focus:text-brand"
                 :class="
                     isCurrentUrl(child.href)
                         ? 'text-brand'
                         : 'text-sidebar-foreground'
                 "
             >
-                {{ child.title }}
+                <span>{{ child.title }}</span>
+                <span
+                    v-if="child.badge && child.badge > 0"
+                    class="rounded-full bg-primary px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary-foreground"
+                >
+                    {{ child.badge }}
+                </span>
             </Link>
         </template>
     </div>

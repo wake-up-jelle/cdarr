@@ -4,7 +4,7 @@ use App\Enums\AuthenticationRequired;
 use App\Models\User;
 
 test('redirects to setup when no user exists', function () {
-    $this->get(route('dashboard'))->assertRedirect(route('setup'));
+    $this->get(route('activity.queue'))->assertRedirect(route('setup'));
 });
 
 test('lets local requests in without logging in when disabled for local addresses', function (string $ip) {
@@ -12,7 +12,7 @@ test('lets local requests in without logging in when disabled for local addresse
     AuthenticationRequired::DisabledForLocalAddresses->save();
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
-        ->get(route('dashboard'))
+        ->get(route('activity.queue'))
         ->assertOk();
 
     $this->assertAuthenticatedAs($user);
@@ -29,7 +29,7 @@ test('requires login for public addresses when disabled for local addresses', fu
     AuthenticationRequired::DisabledForLocalAddresses->save();
 
     $this->withServerVariables(['REMOTE_ADDR' => $ip])
-        ->get(route('dashboard'))
+        ->get(route('activity.queue'))
         ->assertRedirect(route('login'));
 })->with([
     'public ipv4' => '8.8.8.8',
@@ -45,7 +45,7 @@ test('requires login for proxied requests even from a local address', function (
 
     $this->withServerVariables(['REMOTE_ADDR' => '172.17.0.1'])
         ->withHeader('X-Forwarded-For', '8.8.8.8')
-        ->get(route('dashboard'))
+        ->get(route('activity.queue'))
         ->assertRedirect(route('login'));
 });
 
@@ -54,7 +54,7 @@ test('requires login for local addresses when authentication is enabled', functi
     AuthenticationRequired::Enabled->save();
 
     $this->withServerVariables(['REMOTE_ADDR' => '192.168.1.20'])
-        ->get(route('dashboard'))
+        ->get(route('activity.queue'))
         ->assertRedirect(route('login'));
 });
 
@@ -63,7 +63,7 @@ test('lets every request in without a user when authentication is external', fun
 
     $this->withServerVariables(['REMOTE_ADDR' => '8.8.8.8'])
         ->withHeader('X-Forwarded-For', '8.8.4.4')
-        ->get(route('dashboard'))
+        ->get(route('activity.queue'))
         ->assertOk();
 
     $this->assertAuthenticated();

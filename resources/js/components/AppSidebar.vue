@@ -1,11 +1,9 @@
 <script setup lang="ts">
-import {
-    faClock,
-    faGaugeHigh,
-    faGears,
-} from '@fortawesome/free-solid-svg-icons';
+import { faClock, faGears } from '@fortawesome/free-solid-svg-icons';
+import { usePage } from '@inertiajs/vue3';
+import { computed } from 'vue';
 import AppSidebarItem from '@/components/AppSidebarItem.vue';
-import { activity, dashboard, settings } from '@/routes';
+import { activity, settings } from '@/routes';
 import { queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
@@ -15,17 +13,17 @@ defineProps<{
     isVisible: boolean;
 }>();
 
-const items: NavItem[] = [
-    {
-        title: 'Dashboard',
-        href: dashboard(),
-        icon: faGaugeHigh,
-    },
+const page = usePage<{ queueCount?: number }>();
+
+const queueCount = computed(() => page.props.queueCount ?? 0);
+
+const items = computed<NavItem[]>(() => [
     {
         title: 'Activity',
         href: activity(),
         icon: faClock,
-        children: [{ title: 'Queue', href: queue() }],
+        badge: queueCount.value,
+        children: [{ title: 'Queue', href: queue(), badge: queueCount.value }],
     },
     {
         title: 'Settings',
@@ -37,7 +35,7 @@ const items: NavItem[] = [
             { title: 'Radarr', href: arrIndex('radarr') },
         ],
     },
-];
+]);
 </script>
 
 <template>

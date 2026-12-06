@@ -37,7 +37,7 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureViews(): void
     {
         Fortify::loginView(fn () => match (true) {
-            AuthenticationRequired::current() === AuthenticationRequired::External => to_route('dashboard'),
+            AuthenticationRequired::current() === AuthenticationRequired::External => to_route('activity.queue'),
             User::query()->doesntExist() => to_route('setup'),
             default => Inertia::render('auth/Login'),
         });

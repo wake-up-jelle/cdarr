@@ -14,7 +14,7 @@ test('removes the user, the authentication setting and every session so setup ru
 
     expect(User::count())->toBe(0)
         ->and(DB::table('sessions')->count())->toBe(0);
-    $this->get(route('dashboard'))->assertRedirect(route('setup'));
+    $this->get(route('home'))->assertRedirect(route('setup'));
 });
 
 test('keeps the user when the confirmation is declined', function () {

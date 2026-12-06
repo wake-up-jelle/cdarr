@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
-import { Form, Head } from '@inertiajs/vue3';
+import {
+    faArrowsRotate,
+    faCheck,
+    faCopy,
+    faFloppyDisk,
+} from '@fortawesome/free-solid-svg-icons';
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
+import { Form, Head, router } from '@inertiajs/vue3';
+import { useClipboard } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import GeneralController from '@/actions/App/Http/Controllers/Settings/GeneralController';
+import RegenerateApiKeyController from '@/actions/App/Http/Controllers/Settings/RegenerateApiKeyController';
 import AuthenticationRequiredSelect from '@/components/AuthenticationRequiredSelect.vue';
 import FieldSet from '@/components/FieldSet.vue';
 import FormGroup from '@/components/FormGroup.vue';
@@ -10,6 +18,7 @@ import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { SelectOption } from '@/types';
 
@@ -18,13 +27,45 @@ const props = defineProps<{
     authenticationRequiredOptions: SelectOption[];
     username: string | null;
     passwordRules: string;
+    apiKey: string;
 }>();
 
 const authenticationRequired = ref(props.authenticationRequired);
+const regeneratingApiKey = ref(false);
+
+const { copy, copied } = useClipboard({ legacy: true });
 
 const usesCredentials = computed(
     () => authenticationRequired.value !== 'external',
 );
+
+function selectAll(event: FocusEvent): void {
+    (event.target as HTMLInputElement).select();
+}
+
+function regenerateApiKey(): void {
+    if (
+        regeneratingApiKey.value ||
+        !window.confirm(
+            'Generate a new API key? Existing Sonarr and Radarr webhooks will need the new key.',
+        )
+    ) {
+        return;
+    }
+
+    regeneratingApiKey.value = true;
+
+    router.post(
+        RegenerateApiKeyController.url(),
+        {},
+        {
+            preserveScroll: true,
+            onFinish: () => {
+                regeneratingApiKey.value = false;
+            },
+        },
+    );
+}
 </script>
 
 <template>
@@ -118,6 +159,47 @@ const usesCredentials = computed(
                         />
                     </FormGroup>
                 </div>
+
+                <FormGroup
+                    label="API Key"
+                    for="api_key"
+                    help-text="Used for webhooks and the API. Send it in the X-Api-Key header or as ?apikey=."
+                >
+                    <div class="flex gap-2">
+                        <Input
+                            id="api_key"
+                            :model-value="apiKey"
+                            readonly
+                            class="font-mono"
+                            data-test="api-key-input"
+                            @focus="selectAll"
+                        />
+                        <Button
+                            type="button"
+                            variant="outline"
+                            aria-label="Copy API key"
+                            data-test="copy-api-key"
+                            @click="copy(apiKey)"
+                        >
+                            <FontAwesomeIcon
+                                :icon="copied ? faCheck : faCopy"
+                            />
+                        </Button>
+                        <Button
+                            type="button"
+                            variant="destructive"
+                            aria-label="Regenerate API key"
+                            :disabled="regeneratingApiKey"
+                            data-test="regenerate-api-key"
+                            @click="regenerateApiKey"
+                        >
+                            <FontAwesomeIcon
+                                :icon="faArrowsRotate"
+                                :spin="regeneratingApiKey"
+                            />
+                        </Button>
+                    </div>
+                </FormGroup>
             </FieldSet>
         </PageContentBody>
     </Form>

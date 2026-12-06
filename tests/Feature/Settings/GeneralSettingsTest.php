@@ -1,11 +1,12 @@
 <?php
 
+use App\Actions\EnsureApiKey;
 use App\Enums\AuthenticationRequired;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('general settings page shows the current security settings', function () {
+test('general settings page shows the current security settings and API key', function () {
     $user = User::factory()->create();
     AuthenticationRequired::DisabledForLocalAddresses->save();
 
@@ -14,8 +15,41 @@ test('general settings page shows the current security settings', function () {
         ->assertInertia(fn (Assert $page) => $page
             ->component('settings/General')
             ->where('username', $user->username)
-            ->where('authenticationRequired', 'disabled_for_local_addresses'),
+            ->where('authenticationRequired', 'disabled_for_local_addresses')
+            ->where('apiKey', fn (string $key): bool => strlen($key) === 32 && ctype_xdigit($key)),
         );
+
+    $generated = app(EnsureApiKey::class)->handle();
+
+    $this->actingAs($user)
+        ->get(route('settings.general.edit'))
+        ->assertInertia(fn (Assert $page) => $page->where('apiKey', $generated));
+});
+
+test('regenerates the API key', function () {
+    $user = User::factory()->create();
+    $before = app(EnsureApiKey::class)->handle();
+
+    $this->actingAs($user)
+        ->from(route('settings.general.edit'))
+        ->post(route('settings.general.api-key.regenerate'))
+        ->assertRedirect(route('settings.general.edit'))
+        ->assertInertiaFlash('toast.type', 'success');
+
+    $after = app(EnsureApiKey::class)->handle();
+
+    expect($after)->not->toBe($before)
+        ->and(strlen($after))->toBe(32);
+});
+
+test('guests can not regenerate the API key', function () {
+    User::factory()->create();
+    $before = app(EnsureApiKey::class)->handle();
+
+    $this->post(route('settings.general.api-key.regenerate'))
+        ->assertRedirect(route('login'));
+
+    expect(app(EnsureApiKey::class)->handle())->toBe($before);
 });
 
 test('settings update the username, password and authentication setting', function () {

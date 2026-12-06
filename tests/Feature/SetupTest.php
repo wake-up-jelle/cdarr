@@ -19,7 +19,7 @@ test('setup creates the user, saves the authentication setting and logs in', fun
         'password_confirmation' => 'secret-password',
     ]);
 
-    $response->assertRedirect(route('dashboard'));
+    $response->assertRedirect(route('activity.queue'));
 
     $user = User::sole();
     expect($user->username)->toBe('jelle')
@@ -70,10 +70,10 @@ test('setup returns 404 once a user exists', function () {
 test('setup with external authentication saves the setting without creating a user', function () {
     $this->post(route('setup.store'), [
         'authentication_required' => 'external',
-    ])->assertRedirect(route('dashboard'));
+    ])->assertRedirect(route('activity.queue'));
 
     expect(User::count())->toBe(0)
         ->and(AuthenticationRequired::current())->toBe(AuthenticationRequired::External);
-    $this->get(route('dashboard'))->assertOk();
+    $this->get(route('activity.queue'))->assertOk();
     $this->get(route('setup'))->assertNotFound();
 });

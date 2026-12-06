@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\CheckArrWebhook;
+use App\Actions\EnsureApiKey;
+use App\Actions\SetupArrWebhook;
 use App\Actions\TestArrConnection;
 use App\Enums\ArrType;
 use App\Exceptions\ArrConnectionFailed;
@@ -9,42 +12,90 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ArrConnectionRequest;
 use App\Models\ArrConnection;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class ArrConnectionController extends Controller
 {
-    public function index(ArrType $type): Response
-    {
+    public function index(
+        Request $request,
+        ArrType $type,
+        EnsureApiKey $ensureApiKey,
+        CheckArrWebhook $checkArrWebhook,
+    ): Response {
+        $apiKey = $ensureApiKey->handle();
+        $connections = ArrConnection::query()
+            ->where('type', $type)
+            ->orderBy('name')
+            ->get();
+
         return Inertia::render('settings/ArrConnections', [
             'type' => $type->value,
             'label' => $type->label(),
             'defaultUrl' => $type->defaultUrl(),
-            'connections' => ArrConnection::query()
-                ->where('type', $type)
-                ->orderBy('name')
-                ->get()
-                ->map(fn (ArrConnection $connection): array => [
-                    'id' => $connection->id,
-                    'name' => $connection->name,
-                    'url' => $connection->url,
-                    'enabled' => $connection->enabled,
-                    'apiVersion' => $connection->api_version,
-                ]),
+            'defaultCdarrUrl' => $this->defaultCdarrUrl($request),
+            'connections' => $connections->map(fn (ArrConnection $connection): array => [
+                'id' => $connection->id,
+                'name' => $connection->name,
+                'url' => $connection->url,
+                'enabled' => $connection->enabled,
+                'apiVersion' => $connection->api_version,
+                'cdarrUrl' => $connection->cdarr_url ?? $this->defaultCdarrUrl($request, $connection),
+                'webhookPath' => route('api.v1.webhook', ['arrConnection' => $connection->id, 'apikey' => $apiKey], absolute: false),
+            ]),
+            'webhookStatuses' => Inertia::defer(fn (): array => $connections
+                ->filter(fn (ArrConnection $connection): bool => $connection->enabled)
+                ->mapWithKeys(fn (ArrConnection $connection): array => [
+                    $connection->id => $checkArrWebhook->handle($connection, $apiKey)->toArray(),
+                ])
+                ->all()),
         ]);
     }
 
-    public function store(ArrConnectionRequest $request, ArrType $type, TestArrConnection $testArrConnection): RedirectResponse
-    {
+    public function store(
+        ArrConnectionRequest $request,
+        ArrType $type,
+        TestArrConnection $testArrConnection,
+        EnsureApiKey $ensureApiKey,
+        SetupArrWebhook $setupArrWebhook,
+    ): RedirectResponse {
         $apiKey = $request->string('api_key')->toString();
 
-        ArrConnection::query()->create([
+        $connection = ArrConnection::query()->create([
             ...$request->safe()->only(['name', 'url', 'enabled']),
+            'cdarr_url' => $this->normalizedCdarrUrl($request),
             'type' => $type,
             'api_key' => $apiKey,
             'api_version' => $this->apiVersion($request, $type, $apiKey, $testArrConnection),
         ]);
+
+        if ($connection->enabled && $request->boolean('setup_webhook')) {
+            $cdarrUrl = $connection->cdarr_url ?? $this->defaultCdarrUrl($request, $connection);
+            $webhookUrl = $cdarrUrl.route('api.v1.webhook', ['arrConnection' => $connection->id, 'apikey' => $ensureApiKey->handle()], absolute: false);
+
+            try {
+                $setupArrWebhook->handle($connection, $webhookUrl);
+
+                $connection->update(['cdarr_url' => $cdarrUrl]);
+
+                Inertia::flash('toast', ['type' => 'success', 'message' => __(':type connection added and webhook set up.', ['type' => $type->label()])]);
+
+                return back();
+            } catch (ArrConnectionFailed $exception) {
+                Inertia::flash('toast', [
+                    'type' => 'warning',
+                    'message' => __(':type connection added, but webhook setup failed: :error', [
+                        'type' => $type->label(),
+                        'error' => $exception->getMessage(),
+                    ]),
+                ]);
+
+                return back();
+            }
+        }
 
         Inertia::flash('toast', ['type' => 'success', 'message' => __(':type connection added.', ['type' => $type->label()])]);
 
@@ -59,6 +110,7 @@ class ArrConnectionController extends Controller
 
         $arrConnection->update([
             ...$request->safe()->only(['name', 'url', 'enabled']),
+            'cdarr_url' => $this->normalizedCdarrUrl($request),
             'api_key' => $apiKey,
             'api_version' => $this->apiVersion($request, $type, $apiKey, $testArrConnection) ?? $arrConnection->api_version,
         ]);
@@ -90,5 +142,31 @@ class ArrConnectionController extends Controller
         } catch (ArrConnectionFailed $exception) {
             throw ValidationException::withMessages(['connection' => $exception->getMessage()]);
         }
+    }
+
+    private function normalizedCdarrUrl(ArrConnectionRequest $request): ?string
+    {
+        return $request->filled('cdarr_url')
+            ? Str::rtrim($request->string('cdarr_url')->toString(), '/')
+            : null;
+    }
+
+    private function defaultCdarrUrl(Request $request, ?ArrConnection $connection = null): string
+    {
+        $isLocalBrowser = in_array($request->getHost(), ['localhost', '127.0.0.1'], true);
+
+        if ($isLocalBrowser && $connection === null) {
+            return 'http://cdarr:5656';
+        }
+
+        $arrHost = $connection !== null ? parse_url($connection->url, PHP_URL_HOST) : null;
+
+        if ($isLocalBrowser
+            && is_string($arrHost)
+            && ! in_array($arrHost, ['localhost', '127.0.0.1'], true)) {
+            return 'http://cdarr:5656';
+        }
+
+        return $request->getSchemeAndHttpHost();
     }
 }

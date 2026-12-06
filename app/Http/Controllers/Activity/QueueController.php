@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Activity;
 
 use App\Enums\ConversionStatus;
 use App\Http\Controllers\Controller;
+use App\Models\ArrConnection;
 use App\Models\Conversion;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\File;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -14,19 +16,35 @@ class QueueController extends Controller
     public function index(): Response
     {
         return Inertia::render('activity/Queue', [
+            'hasArrConnections' => ArrConnection::query()->where('enabled', true)->exists(),
             'conversions' => Conversion::query()
+                ->with('arrConnection')
                 ->whereIn('status', ConversionStatus::active())
                 ->orderBy('id')
                 ->get()
                 ->map(fn (Conversion $conversion): array => [
                     'id' => $conversion->id,
                     'fileName' => $conversion->fileName(),
+                    'directory' => File::dirname($conversion->path),
                     'path' => $conversion->path,
                     'status' => $conversion->status->value,
                     'statusLabel' => $conversion->status->label(),
+                    'source' => $conversion->arrConnection !== null
+                        ? [
+                            'name' => $conversion->arrConnection->name,
+                            'type' => $conversion->arrConnection->type->value,
+                        ]
+                        : null,
                     'percent' => $this->percent($conversion),
+                    'duration' => $conversion->duration,
+                    'secondsDone' => $conversion->status === ConversionStatus::Converting ? $conversion->seconds_done : null,
                     'speed' => $conversion->status === ConversionStatus::Converting ? $conversion->speed : null,
                     'secondsLeft' => $conversion->status === ConversionStatus::Converting ? $conversion->secondsLeft() : null,
+                    'steps' => $conversion->steps ?? [],
+                    'checks' => $conversion->checks ?? [],
+                    'command' => $conversion->command,
+                    'createdAt' => $conversion->created_at?->toIso8601String(),
+                    'startedAt' => $conversion->started_at?->toIso8601String(),
                     'cancelRequested' => $conversion->cancel_requested,
                 ]),
         ]);

@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ConversionStatus;
+use App\Models\ArrConnection;
 use App\Models\Conversion;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -9,20 +10,37 @@ beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-test('shows the conversions that are still in the queue, with progress and time left', function () {
-    $converting = Conversion::factory()->converting()->create(['path' => '/media/movie.mkv']);
+test('shows the conversions that are still in the queue, with source, plan, progress and sidebar count', function () {
+    $radarr = ArrConnection::factory()->create(['name' => 'Radarr 4K']);
+    $converting = Conversion::factory()->converting()->create([
+        'arr_connection_id' => $radarr->id,
+        'path' => '/media/movies/movie.mkv',
+        'steps' => ['Encode video #0 to H.264.'],
+        'checks' => [
+            ['area' => 'container', 'label' => 'Container', 'passed' => false, 'detail' => 'The container is Matroska; it needs to be MP4.'],
+            ['area' => 'video', 'label' => 'Resolution', 'passed' => true, 'detail' => '1920×1080'],
+        ],
+    ]);
     Conversion::factory()->create();
     Conversion::factory()->create(['status' => ConversionStatus::Done]);
 
     $this->get(route('activity.queue'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('activity/Queue')
+            ->where('queueCount', 2)
+            ->where('hasArrConnections', true)
             ->has('conversions', 2)
             ->where('conversions.0.id', $converting->id)
             ->where('conversions.0.fileName', 'movie.mkv')
+            ->where('conversions.0.directory', '/media/movies')
+            ->where('conversions.0.source', ['name' => 'Radarr 4K', 'type' => 'radarr'])
+            ->where('conversions.0.steps', ['Encode video #0 to H.264.'])
+            ->where('conversions.0.checks.0.passed', false)
+            ->where('conversions.0.checks.1.passed', true)
             ->where('conversions.0.percent', 20)
             ->where('conversions.0.secondsLeft', 600)
-            ->where('conversions.1.status', 'queued'),
+            ->where('conversions.1.status', 'queued')
+            ->where('conversions.1.source', null),
         );
 });
 

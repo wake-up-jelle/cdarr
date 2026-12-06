@@ -2,6 +2,7 @@
 
 namespace App\Actions;
 
+use App\Data\CompatibilityReport;
 use App\Data\ConversionProgress;
 use App\Data\FfmpegCommand;
 use App\Data\PlaybackProfile;
@@ -49,15 +50,16 @@ final readonly class ProcessConversion
         try {
             $info = $this->analyseMediaFile->handle($path);
             $profile = PlaybackProfile::universal();
+            $report = $this->checkPlaybackCompatibility->handle($info, $profile);
 
-            if ($this->checkPlaybackCompatibility->handle($info, $profile)->playsEverywhere()) {
-                $this->finishIfQueued($conversion, ConversionStatus::Skipped);
+            if ($report->playsEverywhere()) {
+                $this->finishIfQueued($conversion, ConversionStatus::Skipped, checks: $report);
 
                 return;
             }
 
             if ($info->primaryVideo() === null) {
-                $this->finishIfQueued($conversion, ConversionStatus::Failed, 'There is no video track to convert.');
+                $this->finishIfQueued($conversion, ConversionStatus::Failed, 'There is no video track to convert.', $report);
 
                 return;
             }
@@ -70,7 +72,7 @@ final readonly class ProcessConversion
 
             $command = $this->convertMediaFile->plan($info, $profile, $path, $replacement);
 
-            if (! $this->claimForConverting($conversion, $command, $info->duration)) {
+            if (! $this->claimForConverting($conversion, $command, $report, $info->duration)) {
                 return;
             }
 
@@ -133,6 +135,7 @@ final readonly class ProcessConversion
         $conversion->update([
             'status' => ConversionStatus::Queued,
             'steps' => null,
+            'checks' => null,
             'command' => null,
             'duration' => null,
             'seconds_done' => null,
@@ -142,7 +145,7 @@ final readonly class ProcessConversion
         ]);
     }
 
-    private function claimForConverting(Conversion $conversion, FfmpegCommand $command, ?float $duration): bool
+    private function claimForConverting(Conversion $conversion, FfmpegCommand $command, CompatibilityReport $report, ?float $duration): bool
     {
         $claimed = Conversion::query()
             ->whereKey($conversion->id)
@@ -150,6 +153,7 @@ final readonly class ProcessConversion
             ->update([
                 'status' => ConversionStatus::Converting->value,
                 'steps' => $command->steps->toJson(),
+                'checks' => json_encode($report->checksAsArray(), JSON_THROW_ON_ERROR),
                 'command' => $this->formatCommand($command),
                 'duration' => $duration,
                 'started_at' => now(),
@@ -164,13 +168,14 @@ final readonly class ProcessConversion
         return true;
     }
 
-    private function finishIfQueued(Conversion $conversion, ConversionStatus $status, ?string $error = null): void
+    private function finishIfQueued(Conversion $conversion, ConversionStatus $status, ?string $error = null, ?CompatibilityReport $checks = null): void
     {
         Conversion::query()
             ->whereKey($conversion->id)
             ->where('status', ConversionStatus::Queued->value)
             ->update([
                 'status' => $status->value,
+                'checks' => $checks !== null ? json_encode($checks->checksAsArray(), JSON_THROW_ON_ERROR) : null,
                 'error' => $error,
                 'finished_at' => now(),
             ]);

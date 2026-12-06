@@ -37,6 +37,8 @@ test('converts a real file, replaces the original and records what it did', func
         ->and($conversion->output_path)->toBe(Storage::path('my movie.mp4'))
         ->and($conversion->recycled_path)->toBeNull()
         ->and($conversion->steps)->not->toBeEmpty()
+        ->and($conversion->checks)->not->toBeEmpty()
+        ->and(collect($conversion->checks)->where('passed', false)->pluck('label')->all())->toContain('Container', 'Frame rate')
         ->and($conversion->command)->toStartWith(config()->string('cdarr.ffmpeg').' ')
         ->and($conversion->command)->toContain('libx264')
         ->and($conversion->command)->toContain(escapeshellarg($path))
