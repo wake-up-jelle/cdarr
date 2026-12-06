@@ -29,6 +29,7 @@ final readonly class ProcessConversion
         private CheckPlaybackCompatibility $checkPlaybackCompatibility,
         private ConvertMediaFile $convertMediaFile,
         private ReplaceOriginal $replaceOriginal,
+        private RescanArrItem $rescanArrItem,
     ) {}
 
     /**
@@ -105,6 +106,8 @@ final readonly class ProcessConversion
                 'output_path' => $replacement,
                 'recycled_path' => $recycled,
             ]);
+
+            $this->rescanArrItem->handle($conversion);
         } catch (ConversionCancelled) {
             $conversion->finish(ConversionStatus::Cancelled);
         } catch (ConversionInterrupted) {

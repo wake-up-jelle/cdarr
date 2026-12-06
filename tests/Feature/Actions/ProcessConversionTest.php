@@ -2,11 +2,15 @@
 
 use App\Actions\ProcessConversion;
 use App\Enums\ConversionStatus;
+use App\Http\Integrations\Arr\Requests\TriggerCommand;
+use App\Models\ArrConnection;
 use App\Models\Conversion;
 use App\Models\Setting;
 use Illuminate\Process\PendingProcess;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Laravel\Facades\Saloon;
 
 beforeEach(function () {
     Storage::fake();
@@ -29,9 +33,17 @@ function requireFfmpeg(): void
 
 test('converts a real file, replaces the original and records what it did', function () {
     requireFfmpeg();
+    $radarr = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'api_version' => 'v3']);
+    Saloon::fake([
+        TriggerCommand::class => MockResponse::make(['id' => 1, 'name' => 'RescanMovie', 'status' => 'queued'], 201),
+    ]);
     $path = generateClip('my movie.mkv', '-r', '60');
 
-    $conversion = runConversion(Conversion::factory()->create(['path' => $path]));
+    $conversion = runConversion(Conversion::factory()->create([
+        'path' => $path,
+        'arr_connection_id' => $radarr->id,
+        'arr_entity_id' => 15,
+    ]));
 
     expect($conversion->status)->toBe(ConversionStatus::Done)
         ->and($conversion->output_path)->toBe(Storage::path('my movie.mp4'))
@@ -44,9 +56,30 @@ test('converts a real file, replaces the original and records what it did', func
         ->and($conversion->command)->toContain(escapeshellarg($path))
         ->and($conversion->started_at)->not->toBeNull()
         ->and($conversion->finished_at)->not->toBeNull();
+    Saloon::assertSent(fn ($request, $response): bool => $request instanceof TriggerCommand
+        && $response->getPendingRequest()->body()?->all() === ['name' => 'RescanMovie', 'movieId' => 15]);
     Storage::assertExists('my movie.mp4');
     Storage::assertMissing('my movie.mkv');
     Storage::assertMissing('.my movie.mp4.partial');
+});
+
+test('still marks the conversion done when the post-replace arr rescan fails', function () {
+    requireFfmpeg();
+    $radarr = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'api_version' => 'v3']);
+    Saloon::fake([
+        TriggerCommand::class => MockResponse::make(status: 500),
+    ]);
+    $path = generateClip('rescan fail.mkv', '-r', '60');
+
+    $conversion = runConversion(Conversion::factory()->create([
+        'path' => $path,
+        'arr_connection_id' => $radarr->id,
+        'arr_entity_id' => 16,
+    ]));
+
+    expect($conversion->status)->toBe(ConversionStatus::Done)
+        ->and($conversion->error)->toBeNull();
+    Storage::assertExists('rescan fail.mp4');
 });
 
 test('keeps the original in the recycle bin when that setting is on', function () {
