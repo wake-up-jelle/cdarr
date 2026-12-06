@@ -87,19 +87,19 @@
     --brand: #4ade80;
 
     --background: #f5f7fa;
-    --foreground: #515253;
+    --foreground: #586069;
     --card: #fff;
-    --card-foreground: #515253;
+    --card-foreground: #586069;
     --popover: #fff;
-    --popover-foreground: #515253;
+    --popover-foreground: #586069;
     --primary: #5d9cec;
     --primary-foreground: #fff;
     --secondary: #fff;
-    --secondary-foreground: #515253;
+    --secondary-foreground: #586069;
     --muted: #eee;
-    --muted-foreground: #909293;
+    --muted-foreground: #848d97;
     --accent: #f5f5f5;
-    --accent-foreground: #515253;
+    --accent-foreground: #586069;
     --destructive: #f05050;
     --destructive-foreground: #fff;
     --border: #e5e5e5;

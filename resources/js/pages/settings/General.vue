@@ -20,7 +20,15 @@ import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { SelectOption } from '@/types';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
+import { useAppearance } from '@/composables/useAppearance';
+import type { Appearance, SelectOption } from '@/types';
 
 const props = defineProps<{
     authenticationRequired: string;
@@ -34,6 +42,18 @@ const authenticationRequired = ref(props.authenticationRequired);
 const regeneratingApiKey = ref(false);
 
 const { copy, copied } = useClipboard({ legacy: true });
+const { appearance, updateAppearance } = useAppearance();
+
+const themeOptions: { value: Appearance; label: string }[] = [
+    { value: 'system', label: 'Auto' },
+    { value: 'light', label: 'Light' },
+    { value: 'dark', label: 'Dark' },
+];
+
+const selectedTheme = computed<Appearance>({
+    get: () => appearance.value,
+    set: (value) => updateAppearance(value),
+});
 
 const usesCredentials = computed(
     () => authenticationRequired.value !== 'external',
@@ -199,6 +219,29 @@ function regenerateApiKey(): void {
                             />
                         </Button>
                     </div>
+                </FormGroup>
+            </FieldSet>
+
+            <FieldSet legend="Style">
+                <FormGroup
+                    label="Theme"
+                    for="theme"
+                    help-text="Saved in this browser. Auto follows your system appearance."
+                >
+                    <Select v-model="selectedTheme">
+                        <SelectTrigger id="theme" data-test="theme-select">
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="option in themeOptions"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
                 </FormGroup>
             </FieldSet>
         </PageContentBody>

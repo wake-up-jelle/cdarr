@@ -1,7 +1,11 @@
 <script setup lang="ts">
 import {
     faBars,
+    faCheck,
+    faCircleHalfStroke,
+    faMoon,
     faRightFromBracket,
+    faSun,
     faUser,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
@@ -15,8 +19,10 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useAppearance } from '@/composables/useAppearance';
 import { logout } from '@/routes';
 import { queue } from '@/routes/activity';
+import type { Appearance } from '@/types';
 
 defineEmits<{
     toggleSidebar: [];
@@ -24,6 +30,18 @@ defineEmits<{
 
 const page = usePage<{ canLogout?: boolean }>();
 const canLogout = computed(() => page.props.canLogout ?? false);
+
+const { appearance, resolvedAppearance, updateAppearance } = useAppearance();
+
+const themes: {
+    value: Appearance;
+    label: string;
+    icon: typeof faCircleHalfStroke;
+}[] = [
+    { value: 'system', label: 'Auto', icon: faCircleHalfStroke },
+    { value: 'light', label: 'Light', icon: faSun },
+    { value: 'dark', label: 'Dark', icon: faMoon },
+];
 </script>
 
 <template>
@@ -46,7 +64,41 @@ const canLogout = computed(() => page.props.canLogout ?? false);
             <FontAwesomeIcon :icon="faBars" class="text-xl" />
         </button>
 
-        <div class="flex flex-1 justify-end pr-5">
+        <div class="flex flex-1 items-center justify-end gap-1 pr-5">
+            <DropdownMenu>
+                <DropdownMenuTrigger
+                    class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
+                    aria-label="Theme"
+                    data-test="theme-switcher"
+                >
+                    <FontAwesomeIcon
+                        :icon="resolvedAppearance === 'dark' ? faMoon : faSun"
+                    />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" class="min-w-36">
+                    <DropdownMenuItem
+                        v-for="theme in themes"
+                        :key="theme.value"
+                        class="flex items-center justify-between"
+                        :data-test="`theme-option-${theme.value}`"
+                        @select="updateAppearance(theme.value)"
+                    >
+                        <span class="flex items-center gap-2">
+                            <FontAwesomeIcon
+                                :icon="theme.icon"
+                                class="w-4 text-center"
+                            />
+                            {{ theme.label }}
+                        </span>
+                        <FontAwesomeIcon
+                            v-if="appearance === theme.value"
+                            :icon="faCheck"
+                            class="text-xs text-primary"
+                        />
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+
             <DropdownMenu v-if="canLogout">
                 <DropdownMenuTrigger
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
