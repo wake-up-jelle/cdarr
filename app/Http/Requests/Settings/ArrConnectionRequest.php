@@ -42,7 +42,7 @@ class ArrConnectionRequest extends FormRequest
     {
         return [
             'url' => 'URL',
-            'cdarr_url' => 'cdarr URL',
+            'cdarr_url' => 'Cdarr URL',
             'api_key' => 'API key',
         ];
     }

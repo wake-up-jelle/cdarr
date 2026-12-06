@@ -47,8 +47,8 @@ const value = defineModel<string>({ required: true });
         variant="error"
         data-test="external-authentication-warning"
     >
-        cdarr will not ask anyone to log in. Only use this when a reverse proxy
-        in front of cdarr handles authentication, and make sure cdarr can't be
+        Cdarr will not ask anyone to log in. Only use this when a reverse proxy
+        in front of Cdarr handles authentication, and make sure Cdarr can't be
         reached any other way.
     </FormInputHelpText>
 </template>

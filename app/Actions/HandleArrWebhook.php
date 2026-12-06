@@ -13,7 +13,10 @@ use Illuminate\Support\Facades\Log;
 
 final readonly class HandleArrWebhook
 {
-    public function __construct(private QueueConversion $queueConversion) {}
+    public function __construct(
+        private QueueConversion $queueConversion,
+        private MapArrPath $mapArrPath,
+    ) {}
 
     /**
      * @return array<string, mixed>
@@ -30,8 +33,8 @@ final readonly class HandleArrWebhook
 
         return match ($event->type) {
             'Download' => $this->handleDownload($connection, $event),
-            'Rename' => $this->handleRename($event),
-            'MovieFileDelete', 'EpisodeFileDelete' => $this->handleDelete($event),
+            'Rename' => $this->handleRename($connection, $event),
+            'MovieFileDelete', 'EpisodeFileDelete' => $this->handleDelete($connection, $event),
             default => ['event' => $event->type, 'status' => 'ignored'],
         };
     }
@@ -41,16 +44,19 @@ final readonly class HandleArrWebhook
      */
     private function handleDownload(ArrConnection $connection, ArrWebhookEvent $event): array
     {
-        $this->cancelPaths($event->deletedPaths);
+        $this->cancelPaths($event->deletedPaths->map(fn (string $path): string => $this->mapArrPath->toLocal($connection, $path)));
 
         $queued = 0;
 
-        foreach ($event->paths as $path) {
+        foreach ($event->paths as $remotePath) {
+            $path = $this->mapArrPath->toLocal($connection, $remotePath);
+
             if (! File::isFile($path)) {
                 Log::warning('Webhook file not found on disk.', [
                     'connection' => $connection->name,
                     'type' => $connection->type->value,
                     'path' => $path,
+                    ...($path !== $remotePath ? ['remote_path' => $remotePath] : []),
                 ]);
 
                 continue;
@@ -69,13 +75,13 @@ final readonly class HandleArrWebhook
     /**
      * @return array<string, mixed>
      */
-    private function handleRename(ArrWebhookEvent $event): array
+    private function handleRename(ArrConnection $connection, ArrWebhookEvent $event): array
     {
         $updated = $event->renamedFiles->sum(
             fn (RenamedMediaFile $file): int => Conversion::query()
-                ->where('path', $file->previousPath)
+                ->where('path', $this->mapArrPath->toLocal($connection, $file->previousPath))
                 ->where('status', ConversionStatus::Queued->value)
-                ->update(['path' => $file->path]),
+                ->update(['path' => $this->mapArrPath->toLocal($connection, $file->path)]),
         );
 
         return ['event' => 'Rename', 'status' => 'ok', 'updated' => $updated];
@@ -84,9 +90,13 @@ final readonly class HandleArrWebhook
     /**
      * @return array<string, mixed>
      */
-    private function handleDelete(ArrWebhookEvent $event): array
+    private function handleDelete(ArrConnection $connection, ArrWebhookEvent $event): array
     {
-        return ['event' => $event->type, 'status' => 'ok', 'cancelled' => $this->cancelPaths($event->paths)];
+        return [
+            'event' => $event->type,
+            'status' => 'ok',
+            'cancelled' => $this->cancelPaths($event->paths->map(fn (string $path): string => $this->mapArrPath->toLocal($connection, $path))),
+        ];
     }
 
     /**

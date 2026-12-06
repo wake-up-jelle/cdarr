@@ -3,6 +3,7 @@
 use App\Actions\EnsureApiKey;
 use App\Enums\ConversionStatus;
 use App\Models\ArrConnection;
+use App\Models\ArrPathMapping;
 use App\Models\Conversion;
 use Illuminate\Support\Facades\Storage;
 
@@ -239,4 +240,52 @@ test('acknowledges and ignores unhandled event types', function () {
     $this->postJson(route('api.v1.webhook', $connection), ['eventType' => 'Grab'], ['X-Api-Key' => $this->apiKey])
         ->assertOk()
         ->assertJson(['event' => 'Grab', 'status' => 'ignored']);
+});
+
+test('applies remote path mappings on download, rename and delete webhooks', function () {
+    Storage::fake();
+    Storage::put('data/movies/Arrival (2016)/Arrival.mkv', 'video');
+
+    $connection = ArrConnection::factory()->create();
+    ArrPathMapping::factory()->create([
+        'arr_connection_id' => $connection->id,
+        'remote_path' => '/movies',
+        'local_path' => Storage::path('data/movies'),
+    ]);
+
+    $this->postJson(route('api.v1.webhook', $connection), [
+        'eventType' => 'Download',
+        'movie' => ['id' => 42, 'folderPath' => '/movies/Arrival (2016)'],
+        'movieFile' => ['path' => '/movies/Arrival (2016)/Arrival.mkv'],
+    ], ['X-Api-Key' => $this->apiKey])
+        ->assertOk()
+        ->assertJson(['queued' => 1]);
+
+    $conversion = Conversion::query()->sole();
+    expect($conversion->path)->toBe(Storage::path('data/movies/Arrival (2016)/Arrival.mkv'));
+
+    $this->postJson(route('api.v1.webhook', $connection), [
+        'eventType' => 'Rename',
+        'movie' => ['id' => 42, 'folderPath' => '/movies/Arrival (2016)'],
+        'renamedMovieFiles' => [
+            [
+                'previousPath' => '/movies/Arrival (2016)/Arrival.mkv',
+                'path' => '/movies/Arrival (2016)/Arrival (2016).mkv',
+            ],
+        ],
+    ], ['X-Api-Key' => $this->apiKey])
+        ->assertOk()
+        ->assertJson(['updated' => 1]);
+
+    expect($conversion->fresh()?->path)->toBe(Storage::path('data/movies/Arrival (2016)/Arrival (2016).mkv'));
+
+    $this->postJson(route('api.v1.webhook', $connection), [
+        'eventType' => 'MovieFileDelete',
+        'movie' => ['id' => 42, 'folderPath' => '/movies/Arrival (2016)'],
+        'movieFile' => ['path' => '/movies/Arrival (2016)/Arrival (2016).mkv'],
+    ], ['X-Api-Key' => $this->apiKey])
+        ->assertOk()
+        ->assertJson(['cancelled' => 1]);
+
+    expect($conversion->fresh()?->status)->toBe(ConversionStatus::Cancelled);
 });

@@ -7,7 +7,7 @@ import { initializeFlashToast } from '@/lib/flashToast';
 
 fontAwesomeConfig.autoAddCss = false;
 
-const appName = 'cdarr';
+const appName = 'Cdarr';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),

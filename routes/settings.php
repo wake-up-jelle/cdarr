@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Settings\ArrConnectionController;
+use App\Http\Controllers\Settings\ArrPathMappingController;
 use App\Http\Controllers\Settings\GeneralController;
 use App\Http\Controllers\Settings\RegenerateApiKeyController;
 use App\Http\Controllers\Settings\SetupArrWebhookController;
@@ -22,9 +23,12 @@ Route::middleware(RequireAuthentication::class)->group(function () {
     Route::whereIn('type', ['sonarr', 'radarr'])->group(function () {
         Route::get('settings/{type}', [ArrConnectionController::class, 'index'])->name('settings.arr.index');
         Route::post('settings/{type}', [ArrConnectionController::class, 'store'])->middleware('throttle:30,1')->name('settings.arr.store');
+        Route::post('settings/{type}/test', TestArrConnectionController::class)->middleware('throttle:30,1')->name('settings.arr.test');
+        Route::post('settings/{type}/path-mappings', [ArrPathMappingController::class, 'store'])->middleware('throttle:30,1')->name('settings.arr.path-mappings.store');
+        Route::put('settings/{type}/path-mappings/{arrPathMapping}', [ArrPathMappingController::class, 'update'])->middleware('throttle:30,1')->name('settings.arr.path-mappings.update');
+        Route::delete('settings/{type}/path-mappings/{arrPathMapping}', [ArrPathMappingController::class, 'destroy'])->name('settings.arr.path-mappings.destroy');
         Route::put('settings/{type}/{arrConnection}', [ArrConnectionController::class, 'update'])->middleware('throttle:30,1')->name('settings.arr.update');
         Route::delete('settings/{type}/{arrConnection}', [ArrConnectionController::class, 'destroy'])->name('settings.arr.destroy');
-        Route::post('settings/{type}/test', TestArrConnectionController::class)->middleware('throttle:30,1')->name('settings.arr.test');
         Route::post('settings/{type}/{arrConnection}/webhook', SetupArrWebhookController::class)->middleware('throttle:30,1')->name('settings.arr.webhook');
     });
 });

@@ -58,7 +58,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [x] Works with every current arr version: the API version is read from the arr (Sonarr v4 on API v3, Sonarr v5 on API v5, Radarr v7 on API v3).
 - [x] Webhooks for imports, upgrades, renames and deletes, protected by cdarr's API key (`POST /api/v1/webhook/{arrConnection}`).
 - [x] API key in Settings → General → Security, shown and regenerable, with per-connection webhook URLs ready to copy in Settings → Sonarr / Radarr.
-- [ ] Path mapping for setups where cdarr sees the media at a different path, with a check that it works.
+- [x] Path mapping for setups where cdarr sees the media at a different path, with a check that it works.
 - [x] Tell the arr to rescan after a file is replaced.
 - [ ] Wait while the arr is still importing or upgrading a file.
 

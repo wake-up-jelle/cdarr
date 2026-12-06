@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -33,6 +34,14 @@ class ArrConnection extends Model
     public function connector(): ArrConnector
     {
         return new ArrConnector($this->url, $this->api_key);
+    }
+
+    /**
+     * @return HasMany<ArrPathMapping, $this>
+     */
+    public function pathMappings(): HasMany
+    {
+        return $this->hasMany(ArrPathMapping::class)->orderBy('remote_path');
     }
 
     /**

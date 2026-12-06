@@ -26,7 +26,7 @@ class SetupArrWebhookController extends Controller
         $request->validate(
             ['cdarr_url' => ['required', 'url:http,https']],
             [],
-            ['cdarr_url' => 'cdarr URL'],
+            ['cdarr_url' => 'Cdarr URL'],
         );
 
         $cdarrUrl = Str::rtrim($request->string('cdarr_url')->toString(), '/');

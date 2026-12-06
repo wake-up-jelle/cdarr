@@ -38,7 +38,8 @@ services:
             SONARR__AUTH__METHOD: External
         volumes:
             - sonarr-config:/config
-            - ${HOME}/cdarr-sandbox:/sandbox
+            - ${HOME}/cdarr-sandbox/media/tv:/tv
+            - ${HOME}/cdarr-sandbox/downloads:/downloads
         ports:
             - 127.0.0.1:18989:8989
         healthcheck:
@@ -58,7 +59,8 @@ services:
             RADARR__AUTH__METHOD: External
         volumes:
             - radarr-config:/config
-            - ${HOME}/cdarr-sandbox:/sandbox
+            - ${HOME}/cdarr-sandbox/media/movies:/movies
+            - ${HOME}/cdarr-sandbox/downloads:/downloads
         ports:
             - 127.0.0.1:17878:7878
         healthcheck:

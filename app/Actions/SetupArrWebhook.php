@@ -19,7 +19,7 @@ use Saloon\Exceptions\Request\Statuses\UnauthorizedException;
 
 final class SetupArrWebhook
 {
-    public const string WEBHOOK_NAME = 'cdarr';
+    public const string WEBHOOK_NAME = 'Cdarr';
 
     public function handle(ArrConnection $connection, string $webhookUrl, bool $forceSave = false): WebhookSetupResult
     {

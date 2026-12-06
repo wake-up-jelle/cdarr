@@ -11,8 +11,10 @@ use App\Exceptions\ArrConnectionFailed;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\ArrConnectionRequest;
 use App\Models\ArrConnection;
+use App\Models\ArrPathMapping;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -28,6 +30,7 @@ class ArrConnectionController extends Controller
     ): Response {
         $apiKey = $ensureApiKey->handle();
         $connections = ArrConnection::query()
+            ->with('pathMappings')
             ->where('type', $type)
             ->orderBy('name')
             ->get();
@@ -46,6 +49,17 @@ class ArrConnectionController extends Controller
                 'cdarrUrl' => $connection->cdarr_url ?? $this->defaultCdarrUrl($request, $connection),
                 'webhookPath' => route('api.v1.webhook', ['arrConnection' => $connection->id, 'apikey' => $apiKey], absolute: false),
             ]),
+            'pathMappings' => $connections
+                ->flatMap(fn (ArrConnection $connection) => $connection->pathMappings->map(fn (ArrPathMapping $mapping): array => [
+                    'id' => $mapping->id,
+                    'arrConnectionId' => $connection->id,
+                    'connectionName' => $connection->name,
+                    'remotePath' => $mapping->remote_path,
+                    'localPath' => $mapping->local_path,
+                    'exists' => File::isDirectory($mapping->local_path),
+                ]))
+                ->values()
+                ->all(),
             'webhookStatuses' => Inertia::defer(fn (): array => $connections
                 ->filter(fn (ArrConnection $connection): bool => $connection->enabled)
                 ->mapWithKeys(fn (ArrConnection $connection): array => [

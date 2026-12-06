@@ -1,10 +1,19 @@
 <script setup lang="ts">
-import { faCheck, faCopy, faPlus } from '@fortawesome/free-solid-svg-icons';
+import {
+    faCheck,
+    faCircleCheck,
+    faCircleExclamation,
+    faCircleInfo,
+    faCopy,
+    faPlus,
+    faWrench,
+} from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { Head, router, useForm, useHttp } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import ArrConnectionController from '@/actions/App/Http/Controllers/Settings/ArrConnectionController';
+import ArrPathMappingController from '@/actions/App/Http/Controllers/Settings/ArrPathMappingController';
 import SetupArrWebhookController from '@/actions/App/Http/Controllers/Settings/SetupArrWebhookController';
 import TestArrConnectionController from '@/actions/App/Http/Controllers/Settings/TestArrConnectionController';
 import FieldSet from '@/components/FieldSet.vue';
@@ -24,6 +33,13 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
 
 type ArrConnection = {
@@ -46,11 +62,25 @@ type WebhookStatus = {
     reason: string | null;
 };
 
+type ArrPathMapping = {
+    id: number;
+    arrConnectionId: number;
+    connectionName: string;
+    remotePath: string;
+    localPath: string;
+    exists: boolean;
+};
+
 type TestResult = {
     successful: boolean;
     message: string;
     instanceName?: string;
-    rootFolders?: { path: string; accessible: boolean }[];
+    rootFolders?: {
+        path: string;
+        localPath: string;
+        accessible: boolean;
+        existsInCdarr: boolean;
+    }[];
 };
 
 type WebhookSetupResult = {
@@ -64,6 +94,7 @@ const props = defineProps<{
     defaultUrl: string;
     defaultCdarrUrl: string;
     connections: ArrConnection[];
+    pathMappings: ArrPathMapping[];
     webhookStatuses?: Record<number, WebhookStatus>;
 }>();
 
@@ -71,6 +102,103 @@ const isOpen = ref(false);
 const editing = ref<ArrConnection | null>(null);
 const testResult = ref<TestResult | null>(null);
 const webhookResult = ref<WebhookSetupResult | null>(null);
+
+const isMappingOpen = ref(false);
+const editingMapping = ref<ArrPathMapping | null>(null);
+
+const mappingForm = useForm({
+    arr_connection_id: '',
+    remote_path: '',
+    local_path: '',
+});
+
+const remotePathMappingWikiUrl = computed(
+    () =>
+        `https://wiki.servarr.com/${props.type}/settings#remote-path-mappings`,
+);
+
+const remotePathPlaceholder = computed(() =>
+    props.type === 'sonarr' ? '/tv' : '/movies',
+);
+
+const localPathPlaceholder = computed(() =>
+    props.type === 'sonarr' ? '/data/tv' : '/data/movies',
+);
+
+const mappingModalTitle = computed(() =>
+    editingMapping.value
+        ? 'Edit Remote Path Mapping'
+        : 'Add Remote Path Mapping',
+);
+
+const remotePathHelpText = computed(
+    () => `Root path to the directory as ${props.label} sees it.`,
+);
+
+const localPathHelpText =
+    'Path that Cdarr should use to access the same directory.';
+
+function openMapping(mapping: ArrPathMapping | null): void {
+    editingMapping.value = mapping;
+    mappingForm.clearErrors();
+    mappingForm.defaults({
+        arr_connection_id: String(
+            mapping?.arrConnectionId ?? props.connections[0]?.id ?? '',
+        ),
+        remote_path: mapping?.remotePath ?? '',
+        local_path: mapping?.localPath ?? '',
+    });
+    mappingForm.reset();
+    isMappingOpen.value = true;
+}
+
+function saveMapping(): void {
+    const options = {
+        preserveScroll: true,
+        onSuccess: () => {
+            isMappingOpen.value = false;
+        },
+    };
+
+    if (editingMapping.value) {
+        mappingForm.put(
+            ArrPathMappingController.update.url({
+                type: props.type,
+                arrPathMapping: editingMapping.value.id,
+            }),
+            options,
+        );
+    } else {
+        mappingForm.post(
+            ArrPathMappingController.store.url(props.type),
+            options,
+        );
+    }
+}
+
+function destroyMapping(): void {
+    if (
+        !editingMapping.value ||
+        !window.confirm(
+            `Delete the remote path mapping "${editingMapping.value.remotePath}" → "${editingMapping.value.localPath}"?`,
+        )
+    ) {
+        return;
+    }
+
+    router.delete(
+        ArrPathMappingController.destroy.url({
+            type: props.type,
+            arrPathMapping: editingMapping.value.id,
+        }),
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                isMappingOpen.value = false;
+            },
+        },
+    );
+}
 
 const { copy: copyWebhookUrl, copied: webhookCopied } = useClipboard({
     legacy: true,
@@ -119,13 +247,13 @@ const apiKeyHelpText = computed(() =>
 
 const cdarrUrlHelpText = computed(
     () =>
-        `How ${props.label} reaches cdarr (such as ${defaultCdarrPlaceholder} in Docker).`,
+        `How ${props.label} reaches Cdarr (such as ${defaultCdarrPlaceholder} in Docker).`,
 );
 
 const addWebhookHelpText = computed(() =>
     form.enabled
-        ? `Creates the cdarr webhook in ${props.label} with all required triggers right after saving.`
-        : `Enable this connection first so cdarr can reach ${props.label}'s API to register the webhook.`,
+        ? `Creates the Cdarr webhook in ${props.label} with all required triggers right after saving.`
+        : `Enable this connection first so Cdarr can reach ${props.label}'s API to register the webhook.`,
 );
 
 const hasUnsavedConnectionChanges = computed(() => {
@@ -195,7 +323,7 @@ const editWebhookHelpText = computed(() => {
     }
 
     if (!editing.value.enabled) {
-        return `Enable and save this connection first so cdarr can reach ${props.label}'s API, or copy the URL to add it manually.`;
+        return `Enable and save this connection first so Cdarr can reach ${props.label}'s API, or copy the URL to add it manually.`;
     }
 
     if (hasUnsavedConnectionChanges.value) {
@@ -209,7 +337,7 @@ const editWebhookHelpText = computed(() => {
     const status = editingWebhookStatus.value;
 
     if (status?.state === 'configured') {
-        return `Webhook is configured in ${props.label}. Update it if you changed cdarr's URL or regenerated the API key.`;
+        return `Webhook is configured in ${props.label}. Update it if you changed Cdarr's URL or regenerated the API key.`;
     }
 
     if (status?.state === 'outdated') {
@@ -217,7 +345,7 @@ const editWebhookHelpText = computed(() => {
     }
 
     if (status?.state === 'unreachable' || status?.state === 'unauthorized') {
-        return `Fix the connection above so cdarr can check or set up the webhook, or copy the URL to add it manually.`;
+        return `Fix the connection above so Cdarr can check or set up the webhook, or copy the URL to add it manually.`;
     }
 
     return `Not set up yet. Click Set up in ${props.label} to register the webhook with all required triggers automatically.`;
@@ -288,13 +416,13 @@ function setupWebhook(): void {
                 onHttpException: (response: { status: number }) => {
                     webhookResult.value = {
                         successful: false,
-                        message: `Could not set up webhook: cdarr answered with HTTP ${response.status}.`,
+                        message: `Could not set up webhook: Cdarr answered with HTTP ${response.status}.`,
                     };
                 },
                 onNetworkError: (error: Error) => {
                     webhookResult.value = {
                         successful: false,
-                        message: `Could not reach cdarr: ${error.message}`,
+                        message: `Could not reach Cdarr: ${error.message}`,
                     };
                 },
             },
@@ -316,11 +444,11 @@ function runTest(): void {
         },
         onHttpException: (response: { status: number }) => {
             testFailed(
-                `The test could not run: cdarr answered with HTTP ${response.status}.`,
+                `The test could not run: Cdarr answered with HTTP ${response.status}.`,
             );
         },
         onNetworkError: (error: Error) => {
-            testFailed(`The test could not reach cdarr: ${error.message}`);
+            testFailed(`The test could not reach Cdarr: ${error.message}`);
         },
     }).catch(() => undefined);
 }
@@ -381,7 +509,7 @@ function destroy(): void {
     <PageContentBody>
         <FieldSet :legend="label">
             <p class="mb-4 text-sm text-muted-foreground">
-                Connect {{ label }} so cdarr can automatically convert new
+                Connect {{ label }} so Cdarr can automatically convert new
                 imports and upgrades, trigger rescans after replacing files, and
                 sync your library.
             </p>
@@ -492,6 +620,112 @@ function destroy(): void {
                 </button>
             </div>
         </FieldSet>
+
+        <FieldSet legend="Remote Path Mappings" class="mt-8">
+            <Alert
+                class="mb-4 border-info/30 bg-info/10"
+                data-test="remote-path-mappings-notice"
+            >
+                <FontAwesomeIcon :icon="faCircleInfo" class="text-info" />
+                <AlertDescription class="inline">
+                    Remote Path Mappings are very rarely required; if
+                    {{ label }} and Cdarr are on the same system, it is better
+                    to match your paths. For more information see the
+                    <a
+                        :href="remotePathMappingWikiUrl"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="text-link underline underline-offset-2 hover:text-link-hover"
+                    >
+                        wiki </a
+                    >.
+                </AlertDescription>
+            </Alert>
+
+            <div
+                v-if="pathMappings.length > 0"
+                class="mb-3 overflow-x-auto rounded-[4px] bg-card shadow-[0_0_10px_1px_rgba(0,0,0,0.1)]"
+            >
+                <table class="w-full text-sm">
+                    <thead>
+                        <tr
+                            class="border-b border-border/60 text-left text-xs text-muted-foreground"
+                        >
+                            <th class="px-3 py-2.5 font-medium">Connection</th>
+                            <th class="px-3 py-2.5 font-medium">Remote Path</th>
+                            <th class="px-3 py-2.5 font-medium">Local Path</th>
+                            <th class="px-3 py-2.5 font-medium">Status</th>
+                            <th class="w-10 px-3 py-2.5" />
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr
+                            v-for="mapping in pathMappings"
+                            :key="mapping.id"
+                            class="border-b border-border/40 last:border-b-0 hover:bg-accent/50"
+                            :data-test="`path-mapping-row-${mapping.id}`"
+                        >
+                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                {{ mapping.connectionName }}
+                            </td>
+                            <td class="px-3 py-2.5 font-mono text-xs">
+                                {{ mapping.remotePath }}
+                            </td>
+                            <td class="px-3 py-2.5 font-mono text-xs">
+                                {{ mapping.localPath }}
+                            </td>
+                            <td class="px-3 py-2.5 whitespace-nowrap">
+                                <Badge
+                                    v-if="mapping.exists"
+                                    variant="outline"
+                                    class="border-success/50 text-success"
+                                >
+                                    OK
+                                </Badge>
+                                <Badge
+                                    v-else
+                                    variant="outline"
+                                    class="border-destructive/60 text-destructive"
+                                >
+                                    Not found
+                                </Badge>
+                            </td>
+                            <td class="px-3 py-2.5 text-right">
+                                <button
+                                    type="button"
+                                    class="text-muted-foreground hover:text-foreground"
+                                    :aria-label="`Edit mapping ${mapping.remotePath}`"
+                                    :data-test="`edit-path-mapping-${mapping.id}`"
+                                    @click="openMapping(mapping)"
+                                >
+                                    <FontAwesomeIcon :icon="faWrench" />
+                                </button>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    :disabled="connections.length === 0"
+                    data-test="add-path-mapping"
+                    @click="openMapping(null)"
+                >
+                    <FontAwesomeIcon :icon="faPlus" />
+                    Add Remote Path Mapping
+                </Button>
+                <span
+                    v-if="connections.length === 0"
+                    class="text-xs text-muted-foreground"
+                >
+                    Add a {{ label }} connection first.
+                </span>
+            </div>
+        </FieldSet>
     </PageContentBody>
 
     <Dialog v-model:open="isOpen">
@@ -499,7 +733,7 @@ function destroy(): void {
             <DialogHeader>
                 <DialogTitle>{{ title }}</DialogTitle>
                 <DialogDescription class="sr-only">
-                    How cdarr connects to {{ label }}
+                    How Cdarr connects to {{ label }}
                 </DialogDescription>
             </DialogHeader>
 
@@ -507,7 +741,7 @@ function destroy(): void {
                 <div class="mb-4 border-b border-border/60 pb-2">
                     <h3 class="text-base font-normal">Connection</h3>
                     <p class="text-xs text-muted-foreground">
-                        Lets cdarr trigger rescans in {{ label }} after
+                        Lets Cdarr trigger rescans in {{ label }} after
                         converting and sync your library.
                     </p>
                 </div>
@@ -575,13 +809,13 @@ function destroy(): void {
                 <div class="mt-6 mb-4 border-b border-border/60 pb-2">
                     <h3 class="text-base font-normal">Automatic conversions</h3>
                     <p class="text-xs text-muted-foreground">
-                        Required so {{ label }} notifies cdarr when files are
+                        Required so {{ label }} notifies Cdarr when files are
                         imported, upgraded, renamed or deleted.
                     </p>
                 </div>
 
                 <FormGroup
-                    label="cdarr URL"
+                    label="Cdarr URL"
                     for="cdarr_url"
                     :help-text="cdarrUrlHelpText"
                     :error="form.errors.cdarr_url"
@@ -689,14 +923,45 @@ function destroy(): void {
                 >
                     <AlertDescription>
                         <p>{{ testResult.message }}</p>
-                        <p v-if="testResult.rootFolders?.length">
-                            Root folders:
-                            {{
-                                testResult.rootFolders
-                                    .map((folder) => folder.path)
-                                    .join(', ')
-                            }}
-                        </p>
+                        <ul
+                            v-if="testResult.rootFolders?.length"
+                            class="mt-2 space-y-1 text-xs"
+                        >
+                            <li
+                                v-for="folder in testResult.rootFolders"
+                                :key="folder.path"
+                                class="flex items-start gap-1.5"
+                            >
+                                <FontAwesomeIcon
+                                    :icon="
+                                        folder.existsInCdarr
+                                            ? faCircleCheck
+                                            : faCircleExclamation
+                                    "
+                                    class="mt-0.5 shrink-0"
+                                    :class="
+                                        folder.existsInCdarr
+                                            ? 'text-success'
+                                            : 'text-warning'
+                                    "
+                                />
+                                <span class="font-mono break-all">
+                                    {{ folder.path }}
+                                    <template
+                                        v-if="folder.localPath !== folder.path"
+                                    >
+                                        → {{ folder.localPath }}
+                                    </template>
+                                </span>
+                                <span
+                                    v-if="!folder.existsInCdarr"
+                                    class="text-warning"
+                                >
+                                    (not found in Cdarr — add a Remote Path
+                                    Mapping if mounted elsewhere)
+                                </span>
+                            </li>
+                        </ul>
                     </AlertDescription>
                 </Alert>
             </form>
@@ -738,6 +1003,112 @@ function destroy(): void {
                         data-test="save-arr-connection"
                     >
                         <Spinner v-if="form.processing" />
+                        Save
+                    </Button>
+                </div>
+            </DialogFooter>
+        </DialogContent>
+    </Dialog>
+
+    <Dialog v-model:open="isMappingOpen">
+        <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-[600px]">
+            <DialogHeader>
+                <DialogTitle>{{ mappingModalTitle }}</DialogTitle>
+                <DialogDescription class="sr-only">
+                    Map a folder path reported by {{ label }} to the path Cdarr
+                    sees on disk
+                </DialogDescription>
+            </DialogHeader>
+
+            <form id="arr-path-mapping-form" @submit.prevent="saveMapping">
+                <FormGroup
+                    label="Connection"
+                    for="mapping_connection"
+                    :error="mappingForm.errors.arr_connection_id"
+                >
+                    <Select v-model="mappingForm.arr_connection_id">
+                        <SelectTrigger
+                            id="mapping_connection"
+                            :aria-invalid="
+                                Boolean(mappingForm.errors.arr_connection_id)
+                            "
+                        >
+                            <SelectValue placeholder="Select a connection" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="connection in connections"
+                                :key="connection.id"
+                                :value="String(connection.id)"
+                            >
+                                {{ connection.name }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
+                </FormGroup>
+
+                <FormGroup
+                    label="Remote Path"
+                    for="remote_path"
+                    :help-text="remotePathHelpText"
+                    :error="mappingForm.errors.remote_path"
+                >
+                    <Input
+                        id="remote_path"
+                        v-model="mappingForm.remote_path"
+                        required
+                        class="font-mono"
+                        :placeholder="remotePathPlaceholder"
+                        :aria-invalid="Boolean(mappingForm.errors.remote_path)"
+                        data-test="mapping-remote-path"
+                    />
+                </FormGroup>
+
+                <FormGroup
+                    label="Local Path"
+                    for="local_path"
+                    :help-text="localPathHelpText"
+                    :error="mappingForm.errors.local_path"
+                >
+                    <Input
+                        id="local_path"
+                        v-model="mappingForm.local_path"
+                        required
+                        class="font-mono"
+                        :placeholder="localPathPlaceholder"
+                        :aria-invalid="Boolean(mappingForm.errors.local_path)"
+                        data-test="mapping-local-path"
+                    />
+                </FormGroup>
+            </form>
+
+            <DialogFooter class="sm:justify-between">
+                <Button
+                    v-if="editingMapping"
+                    type="button"
+                    variant="destructive"
+                    data-test="delete-path-mapping"
+                    @click="destroyMapping"
+                >
+                    Delete
+                </Button>
+                <span v-else />
+
+                <div class="flex gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        @click="isMappingOpen = false"
+                    >
+                        Cancel
+                    </Button>
+                    <Button
+                        type="submit"
+                        form="arr-path-mapping-form"
+                        :disabled="mappingForm.processing"
+                        data-test="save-path-mapping"
+                    >
+                        <Spinner v-if="mappingForm.processing" />
                         Save
                     </Button>
                 </div>

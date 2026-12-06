@@ -46,7 +46,7 @@ final class CheckArrWebhook
         }
 
         if (! $existing->pointsToConnection($connection)) {
-            return new ArrWebhookStatus(ArrWebhookState::Outdated, 'The webhook URL does not point to this cdarr connection.');
+            return new ArrWebhookStatus(ArrWebhookState::Outdated, 'The webhook URL does not point to this Cdarr connection.');
         }
 
         if (! $this->hasCurrentApiKey($existing->url, $apiKey)) {
@@ -54,7 +54,7 @@ final class CheckArrWebhook
         }
 
         if ($connection->cdarr_url !== null && ! $this->matchesCdarrUrl($existing->url, $connection->cdarr_url)) {
-            return new ArrWebhookStatus(ArrWebhookState::Outdated, 'The webhook URL does not match the saved cdarr URL.');
+            return new ArrWebhookStatus(ArrWebhookState::Outdated, 'The webhook URL does not match the saved Cdarr URL.');
         }
 
         // 1 = POST in Sonarr/Radarr's WebhookMethod enum

@@ -116,7 +116,7 @@ function regenerateApiKey(): void {
                 <FormGroup
                     label="Authentication Required"
                     for="authentication_required"
-                    help-text="When cdarr asks people to log in"
+                    help-text="When Cdarr asks people to log in"
                     :error="errors.authentication_required"
                 >
                     <AuthenticationRequiredSelect

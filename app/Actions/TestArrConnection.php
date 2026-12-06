@@ -28,7 +28,7 @@ final class TestArrConnection
             $apiInfo = $apiInfoRequest->createDtoFromResponse($connector->send($apiInfoRequest));
 
             if (! $apiInfo->isSupported()) {
-                throw new ArrConnectionFailed("{$type->label()} offers API version \"{$apiInfo->current}\", but cdarr needs v3 or newer.");
+                throw new ArrConnectionFailed("{$type->label()} offers API version \"{$apiInfo->current}\", but Cdarr needs v3 or newer.");
             }
 
             $statusRequest = new GetSystemStatus($apiInfo->current);
