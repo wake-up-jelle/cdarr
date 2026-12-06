@@ -8,6 +8,15 @@ Guidelines for anyone (human or AI) writing code in this repository.
 
 Confirm every step with the owner before building it. Propose the next step, name the plan section it comes from, and wait for a yes. That a section exists in the plan is not approval. When the owner confirms something, add it to the plan's "Confirmed by the owner" list.
 
+### Look at prior art first
+
+Before proposing how to build a step, and before building it, check how the existing code solves the same problem:
+
+- **cdarr v1** (branch `master`) and **cdarr v2** (branch `origin/feature/v2`): read them with `git show <branch>:<path>` or `git grep <pattern> <branch>`.
+- **The reference projects** in `reference/` (gitignored; clone missing ones there): Sonarr, Radarr, Jellyfin and jellyfin-web, codarr, converterr, transcodarr, PlexCleaner and video_transcoding.
+
+Put what you found in the proposal: how each one handles it (names, states, tables, flows), with file paths, and what that means for cdarr. Then the owner decides with that context. Where Sonarr or Radarr already have a matching concept, prefer their names and behaviour.
+
 ## Laravel first
 
 Use what Laravel offers before plain PHP. When a framework helper does the job, use it, even if it wraps the same PHP function: it reads better, behaves the same everywhere in the codebase, and often adds safety (typed getters, null handling, exceptions instead of `false`).

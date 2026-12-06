@@ -8,18 +8,20 @@ use App\Exceptions\FfmpegFailed;
 use Closure;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Str;
+use Throwable;
 
 final class RunFfmpeg
 {
     /**
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
+     * @param  (Closure(Closure(): void): void)|null  $onStart
      */
-    public function handle(FfmpegCommand $command, ?Closure $onProgress = null): void
+    public function handle(FfmpegCommand $command, ?Closure $onProgress = null, ?Closure $onStart = null): void
     {
         $startedAt = now();
         $furthest = 0.0;
 
-        $result = Process::forever()->start([
+        $process = Process::forever()->start([
             config()->string('cdarr.ffmpeg'),
             '-loglevel', 'error',
             '-nostats', // the progress lines replace the status line ffmpeg normally redraws on stderr
@@ -39,7 +41,21 @@ final class RunFfmpeg
             $furthest = max($furthest, $seconds);
             $elapsed = $startedAt->diffInSeconds(now());
             $onProgress(new ConversionProgress(seconds: $furthest, speed: $elapsed > 0 ? $furthest / $elapsed : null));
-        })->wait();
+        });
+
+        if ($onStart !== null) {
+            $onStart(function () use ($process): void {
+                $process->stop(2);
+            });
+        }
+
+        try {
+            $result = $process->wait();
+        } catch (Throwable $exception) {
+            $process->stop(2);
+
+            throw $exception;
+        }
 
         if ($result->failed()) {
             throw new FfmpegFailed(Str::limit(trim($result->errorOutput()), 500) ?: "ffmpeg exited with code {$result->exitCode()}.");

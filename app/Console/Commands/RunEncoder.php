@@ -1,0 +1,171 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Actions\ConvertMediaFile;
+use App\Actions\ReplaceOriginal;
+use App\Enums\ConversionStatus;
+use App\Models\Conversion;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Process\Exceptions\ProcessTimedOutException;
+use Illuminate\Process\FakeInvokedProcess;
+use Illuminate\Process\InvokedProcess;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Sleep;
+use Illuminate\Support\Str;
+
+#[Signature('cdarr:encoder {--once : Process the current slot and exit}')]
+#[Description('Supervise queued media conversions, running child processes one at a time')]
+class RunEncoder extends Command
+{
+    private const int CONCURRENCY = 1;
+
+    private const int TIMEOUT_SECONDS = 86400;
+
+    private const int ACTIVE_POLL_SECONDS = 1;
+
+    private const int IDLE_POLL_SECONDS = 2;
+
+    private bool $stopping = false;
+
+    public function handle(): int
+    {
+        $this->stopping = false;
+
+        /** @var array<int, array{conversion: Conversion, process: InvokedProcess|FakeInvokedProcess}> $running */
+        $running = [];
+
+        $this->trap([SIGTERM, SIGINT, SIGQUIT], function (): void {
+            $this->stopping = true;
+        });
+
+        if ($this->option('once')) {
+            $this->launchAvailable($running);
+
+            while ($running !== [] && ! $this->stopping) {
+                $this->reapFinished($running);
+
+                if ($running !== [] && ! $this->stopping) {
+                    Sleep::for(self::ACTIVE_POLL_SECONDS)->seconds();
+                }
+            }
+
+            $this->stopAll($running);
+
+            return self::SUCCESS;
+        }
+
+        while (! $this->stopping) {
+            $this->reapFinished($running);
+            $this->launchAvailable($running);
+
+            if (! $this->stopping) {
+                Sleep::for($running === [] ? self::IDLE_POLL_SECONDS : self::ACTIVE_POLL_SECONDS)->seconds();
+            }
+        }
+
+        $this->stopAll($running);
+
+        return self::SUCCESS;
+    }
+
+    /**
+     * @param  array<int, array{conversion: Conversion, process: InvokedProcess|FakeInvokedProcess}>  $running
+     */
+    private function launchAvailable(array &$running): void
+    {
+        $slots = self::CONCURRENCY - count($running);
+
+        if ($slots <= 0) {
+            return;
+        }
+
+        Conversion::query()
+            ->where('status', ConversionStatus::Queued)
+            ->whereNotIn('id', array_keys($running))
+            ->orderBy('id')
+            ->limit($slots)
+            ->get()
+            ->each(function (Conversion $conversion) use (&$running): void {
+                $running[$conversion->id] = [
+                    'conversion' => $conversion,
+                    'process' => Process::timeout(self::TIMEOUT_SECONDS)->start([
+                        PHP_BINARY,
+                        base_path('artisan'),
+                        'cdarr:process-conversion',
+                        (string) $conversion->id,
+                    ]),
+                ];
+            });
+    }
+
+    /**
+     * @param  array<int, array{conversion: Conversion, process: InvokedProcess|FakeInvokedProcess}>  $running
+     */
+    private function reapFinished(array &$running): void
+    {
+        foreach ($running as $id => $entry) {
+            try {
+                $entry['process']->ensureNotTimedOut();
+            } catch (ProcessTimedOutException) {
+                $entry['process']->stop(2);
+                $this->handleUnexpectedExit($entry['conversion'], 'The conversion timed out after 24 hours.');
+                unset($running[$id]);
+
+                continue;
+            }
+
+            if ($entry['process']->running()) {
+                continue;
+            }
+
+            $result = $entry['process']->wait();
+            unset($running[$id]);
+
+            if ($result->failed()) {
+                $error = Str::limit(trim($result->errorOutput()), 500)
+                    ?: "The conversion process exited with code {$result->exitCode()}.";
+                $this->handleUnexpectedExit($entry['conversion'], $error);
+            }
+        }
+    }
+
+    /**
+     * @param  array<int, array{conversion: Conversion, process: InvokedProcess|FakeInvokedProcess}>  $running
+     */
+    private function stopAll(array &$running): void
+    {
+        foreach ($running as $entry) {
+            if ($entry['process']->running()) {
+                $entry['process']->signal(SIGTERM);
+            }
+        }
+
+        foreach ($running as $entry) {
+            $entry['process']->stop(2);
+        }
+
+        $running = [];
+    }
+
+    private function handleUnexpectedExit(Conversion $conversion, string $error): void
+    {
+        $fresh = $conversion->fresh();
+
+        if ($fresh === null || ! $fresh->status->isActive()) {
+            return;
+        }
+
+        if ($fresh->status === ConversionStatus::Replacing) {
+            $fresh->finish(ConversionStatus::Failed, $error);
+
+            return;
+        }
+
+        $fresh->finish(ConversionStatus::Failed, $error);
+        File::delete(ConvertMediaFile::partialPathFor(ReplaceOriginal::replacementPathFor($fresh->path)));
+    }
+}

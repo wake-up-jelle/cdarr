@@ -1,0 +1,90 @@
+<?php
+
+use App\Enums\ConversionStatus;
+use App\Models\Conversion;
+use Illuminate\Support\Facades\Storage;
+
+beforeEach(function () {
+    Storage::fake();
+});
+
+test('requeues a conversion that was interrupted while converting, and removes its partial file', function () {
+    Storage::put('movie.mkv', 'original');
+    Storage::put('.movie.mp4.partial', 'half');
+    $conversion = Conversion::factory()->converting()->create([
+        'path' => Storage::path('movie.mkv'),
+        'steps' => ['Video: H.264'],
+        'command' => 'ffmpeg -i movie.mkv',
+    ]);
+
+    $this->artisan('cdarr:recover-conversions')
+        ->expectsOutputToContain('while it was being converted')
+        ->assertSuccessful();
+
+    $fresh = $conversion->fresh();
+
+    expect($fresh?->status)->toBe(ConversionStatus::Queued)
+        ->and($fresh?->steps)->toBeNull()
+        ->and($fresh?->command)->toBeNull()
+        ->and($fresh?->duration)->toBeNull()
+        ->and($fresh?->seconds_done)->toBeNull()
+        ->and($fresh?->speed)->toBeNull()
+        ->and($fresh?->started_at)->toBeNull();
+    Storage::assertMissing('.movie.mp4.partial');
+    Storage::assertExists('movie.mkv');
+});
+
+test('requeues a conversion that was interrupted while verifying', function () {
+    Storage::put('.movie.mp4.partial', 'unverified');
+    $conversion = Conversion::factory()->create([
+        'path' => Storage::path('movie.mkv'),
+        'status' => ConversionStatus::Verifying,
+    ]);
+
+    $this->artisan('cdarr:recover-conversions')
+        ->expectsOutputToContain('while it was being verified')
+        ->assertSuccessful();
+
+    expect($conversion->fresh()?->status)->toBe(ConversionStatus::Queued);
+    Storage::assertMissing('.movie.mp4.partial');
+});
+
+test('cancels an interrupted conversion when cancellation was already requested', function () {
+    Storage::put('movie.mkv', 'original');
+    Storage::put('.movie.mp4.partial', 'half');
+    $conversion = Conversion::factory()->converting()->create([
+        'path' => Storage::path('movie.mkv'),
+        'cancel_requested' => true,
+    ]);
+
+    $this->artisan('cdarr:recover-conversions')->assertSuccessful();
+
+    expect($conversion->fresh()?->status)->toBe(ConversionStatus::Cancelled)
+        ->and($conversion->fresh()?->finished_at)->not->toBeNull();
+    Storage::assertMissing('.movie.mp4.partial');
+    Storage::assertExists('movie.mkv');
+});
+
+test('does not guess after a crash during the swap, and says which files exist', function () {
+    Storage::put('.movie.mp4.partial', 'verified');
+    $conversion = Conversion::factory()->create(['path' => Storage::path('movie.mkv'), 'status' => ConversionStatus::Replacing]);
+
+    $this->artisan('cdarr:recover-conversions')->assertSuccessful();
+
+    expect($conversion->fresh()?->status)->toBe(ConversionStatus::Failed)
+        ->and($conversion->fresh()?->error)->toContain('original '.Storage::path('movie.mkv').' (missing)')
+        ->and($conversion->fresh()?->error)->toContain('converted '.Storage::path('movie.mp4').' (missing)')
+        ->and($conversion->fresh()?->error)->toContain('waiting to be moved '.Storage::path('.movie.mp4.partial').' (exists)');
+    Storage::assertExists('.movie.mp4.partial');
+});
+
+test('does not repeat the converted path when a crash happens while replacing an mp4', function () {
+    Storage::put('.movie.mp4.partial', 'verified');
+    $conversion = Conversion::factory()->create(['path' => Storage::path('movie.mp4'), 'status' => ConversionStatus::Replacing]);
+
+    $this->artisan('cdarr:recover-conversions')->assertSuccessful();
+
+    expect($conversion->fresh()?->error)
+        ->toContain('original '.Storage::path('movie.mp4').' (missing)')
+        ->not->toContain('converted ');
+});

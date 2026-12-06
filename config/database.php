@@ -35,10 +35,10 @@ return [
             'database' => env('APP_ENV') === 'testing' ? ':memory:' : '/config/database.sqlite',
             'prefix' => '',
             'foreign_key_constraints' => true,
-            'busy_timeout' => null,
-            'journal_mode' => null,
+            'busy_timeout' => 5000,
+            'journal_mode' => 'WAL',
             'synchronous' => null,
-            'transaction_mode' => 'DEFERRED',
+            'transaction_mode' => 'IMMEDIATE',
         ],
 
         'mysql' => [

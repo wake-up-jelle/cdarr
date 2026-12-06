@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Actions\ConvertMediaFile;
+use App\Actions\ReplaceOriginal;
+use App\Enums\ConversionStatus;
+use App\Models\Conversion;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+
+#[Signature('cdarr:recover-conversions')]
+#[Description('Before the encoder starts: requeue conversions a crash or restart interrupted')]
+class RecoverConversions extends Command
+{
+    public function handle(): int
+    {
+        $messages = [];
+
+        DB::transaction(function () use (&$messages): void {
+            Conversion::query()
+                ->whereIn('status', [ConversionStatus::Converting, ConversionStatus::Verifying])
+                ->get()
+                ->each(function (Conversion $conversion) use (&$messages): void {
+                    File::delete(ConvertMediaFile::partialPathFor(ReplaceOriginal::replacementPathFor($conversion->path)));
+
+                    if ($conversion->cancel_requested) {
+                        $conversion->finish(ConversionStatus::Cancelled);
+                        $messages[] = ['info', "Cancelled {$conversion->fileName()}: cancellation was requested before the encoder stopped."];
+
+                        return;
+                    }
+
+                    $phase = $conversion->status === ConversionStatus::Verifying ? 'verified' : 'converted';
+
+                    $conversion->update([
+                        'status' => ConversionStatus::Queued,
+                        'steps' => null,
+                        'command' => null,
+                        'duration' => null,
+                        'seconds_done' => null,
+                        'speed' => null,
+                        'cancel_requested' => false,
+                        'started_at' => null,
+                    ]);
+                    $messages[] = ['info', "Requeued {$conversion->fileName()}: the encoder stopped while it was being {$phase}."];
+                });
+
+            Conversion::query()
+                ->where('status', ConversionStatus::Replacing)
+                ->get()
+                ->each(function (Conversion $conversion) use (&$messages): void {
+                    $conversion->finish(ConversionStatus::Failed, $this->interruptedSwap($conversion));
+                    $messages[] = ['warn', "{$conversion->fileName()} needs a manual check: the encoder stopped while it replaced the original."];
+                });
+        });
+
+        foreach ($messages as [$level, $message]) {
+            $level === 'warn' ? $this->components->warn($message) : $this->components->info($message);
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function interruptedSwap(Conversion $conversion): string
+    {
+        $replacement = ReplaceOriginal::replacementPathFor($conversion->path);
+        $partial = ConvertMediaFile::partialPathFor($replacement);
+
+        return collect([
+            'cdarr stopped while it replaced the original, so it did not guess what to keep. Check these files:',
+            $this->state('original', $conversion->path),
+            $replacement === $conversion->path ? null : $this->state('converted', $replacement),
+            $this->state('verified conversion waiting to be moved', $partial),
+            'If the recycle bin is on, the original may also be in .cdarr-recycle on the same mount.',
+        ])->filter()->join(' ');
+    }
+
+    private function state(string $label, string $path): string
+    {
+        return "{$label} {$path} (".(File::exists($path) ? 'exists' : 'missing').').';
+    }
+}

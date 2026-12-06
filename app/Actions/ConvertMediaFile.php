@@ -6,6 +6,7 @@ use App\Data\ConversionProgress;
 use App\Data\FfmpegCommand;
 use App\Data\MediaInfo;
 use App\Data\PlaybackProfile;
+use App\Enums\ConversionStatus;
 use App\Exceptions\ConversionFailed;
 use App\Exceptions\FfmpegFailed;
 use App\Exceptions\ProbeFailed;
@@ -33,7 +34,7 @@ final readonly class ConvertMediaFile
      */
     public function handle(MediaInfo $source, PlaybackProfile $profile, FfmpegCommand $command, string $output, ?Closure $onProgress = null): void
     {
-        $this->convertAndPlace($source, $profile, $command, $output, $onProgress, function () use ($command, $output): void {
+        $this->convertAndPlace($source, $profile, $command, $output, $onProgress, null, null, function () use ($command, $output): void {
             try {
                 $moved = File::move($command->output, $output);
             } catch (Throwable) {
@@ -48,12 +49,22 @@ final readonly class ConvertMediaFile
 
     /**
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
+     * @param  (Closure(ConversionStatus): void)|null  $onPhase
+     * @param  (Closure(Closure(): void): void)|null  $onStart
      */
-    public function replace(MediaInfo $source, PlaybackProfile $profile, FfmpegCommand $command, string $original, bool $useRecycleBin, ?Closure $onProgress = null): ?string
-    {
+    public function replace(
+        MediaInfo $source,
+        PlaybackProfile $profile,
+        FfmpegCommand $command,
+        string $original,
+        bool $useRecycleBin,
+        ?Closure $onProgress = null,
+        ?Closure $onPhase = null,
+        ?Closure $onStart = null,
+    ): ?string {
         $recycled = null;
 
-        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, function () use ($command, $original, $useRecycleBin, &$recycled): void {
+        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, $onPhase, $onStart, function () use ($command, $original, $useRecycleBin, &$recycled): void {
             $recycled = $this->replaceOriginal->handle($original, $command->output, $useRecycleBin);
         });
 
@@ -67,17 +78,35 @@ final readonly class ConvertMediaFile
 
     /**
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
+     * @param  (Closure(ConversionStatus): void)|null  $onPhase
+     * @param  (Closure(Closure(): void): void)|null  $onStart
      * @param  Closure(): void  $place
      */
-    private function convertAndPlace(MediaInfo $source, PlaybackProfile $profile, FfmpegCommand $command, string $target, ?Closure $onProgress, Closure $place): void
-    {
+    private function convertAndPlace(
+        MediaInfo $source,
+        PlaybackProfile $profile,
+        FfmpegCommand $command,
+        string $target,
+        ?Closure $onProgress,
+        ?Closure $onPhase,
+        ?Closure $onStart,
+        Closure $place,
+    ): void {
         try {
-            $this->runFfmpeg->handle($command, $onProgress);
+            $this->runFfmpeg->handle($command, $onProgress, $onStart);
+
+            if ($onPhase !== null) {
+                $onPhase(ConversionStatus::Verifying);
+            }
 
             $problems = $this->verifyConversion->handle($source, $this->analyseMediaFile->handle($command->output), $command, $profile);
 
             if ($problems->isNotEmpty()) {
                 throw new ConversionFailed($target, $problems->join(' '));
+            }
+
+            if ($onPhase !== null) {
+                $onPhase(ConversionStatus::Replacing);
             }
 
             $place();

@@ -47,10 +47,10 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 ### Running in the background (§10.3.1)
 
-- [ ] An encoder that works through the queue one file at a time, with cancel.
+- [x] An encoder that works through the queue one file at a time, with cancel (`cdarr:queue` adds a file).
 - [ ] Background jobs and scheduled tasks running in the image (v2's image had neither).
 - [ ] A log per job: what was planned, the command and its output.
-- [ ] Decide whether encodes run through Laravel's queue or a dedicated encoder (the plan proposes the latter).
+- [x] Decide whether encodes run through Laravel's queue or a dedicated encoder: dedicated `cdarr:encoder` supervisor built on Laravel's `Process` facade, reading directly from `conversions` (light jobs stay on Laravel's queue).
 
 ### Sonarr and Radarr (§10.6)
 
@@ -64,7 +64,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 ### UI
 
-- [ ] Activity → Queue with live progress, speed and ETA.
+- [x] Activity → Queue with live progress, speed and ETA.
 - [ ] Activity → History with the result and reason for every file.
 - [ ] Restore the original from History.
 - [ ] System → Status: version, ffmpeg, paths and disk space.

@@ -1,7 +1,12 @@
 <script setup lang="ts">
-import { faGaugeHigh, faGears } from '@fortawesome/free-solid-svg-icons';
+import {
+    faClock,
+    faGaugeHigh,
+    faGears,
+} from '@fortawesome/free-solid-svg-icons';
 import AppSidebarItem from '@/components/AppSidebarItem.vue';
-import { dashboard, settings } from '@/routes';
+import { activity, dashboard, settings } from '@/routes';
+import { queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
 import type { NavItem } from '@/types';
@@ -15,6 +20,12 @@ const items: NavItem[] = [
         title: 'Dashboard',
         href: dashboard(),
         icon: faGaugeHigh,
+    },
+    {
+        title: 'Activity',
+        href: activity(),
+        icon: faClock,
+        children: [{ title: 'Queue', href: queue() }],
     },
     {
         title: 'Settings',
