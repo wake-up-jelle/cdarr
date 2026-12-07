@@ -1,21 +1,31 @@
 <script setup lang="ts">
-import { faClock, faGears } from '@fortawesome/free-solid-svg-icons';
+import { faClock, faGears, faLaptop } from '@fortawesome/free-solid-svg-icons';
 import { usePage } from '@inertiajs/vue3';
 import { computed } from 'vue';
 import AppSidebarItem from '@/components/AppSidebarItem.vue';
-import { activity, settings } from '@/routes';
+import { activity, settings, system } from '@/routes';
 import { history, queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
+import { status } from '@/routes/system';
 import type { NavItem } from '@/types';
 
 defineProps<{
     isVisible: boolean;
 }>();
 
-const page = usePage<{ queueCount?: number }>();
+const page = usePage<{
+    queueCount?: number;
+    systemHealth?: { count: number; type: 'warning' | 'error' | null } | null;
+}>();
 
 const queueCount = computed(() => page.props.queueCount ?? 0);
+
+const healthCount = computed(() => page.props.systemHealth?.count ?? 0);
+
+const healthBadgeKind = computed(() =>
+    page.props.systemHealth?.type === 'error' ? 'danger' : 'warning',
+);
 
 const items = computed<NavItem[]>(() => [
     {
@@ -36,6 +46,21 @@ const items = computed<NavItem[]>(() => [
             { title: 'General', href: editGeneral() },
             { title: 'Sonarr', href: arrIndex('sonarr') },
             { title: 'Radarr', href: arrIndex('radarr') },
+        ],
+    },
+    {
+        title: 'System',
+        href: system(),
+        icon: faLaptop,
+        badge: healthCount.value,
+        badgeKind: healthBadgeKind.value,
+        children: [
+            {
+                title: 'Status',
+                href: status(),
+                badge: healthCount.value,
+                badgeKind: healthBadgeKind.value,
+            },
         ],
     },
 ]);

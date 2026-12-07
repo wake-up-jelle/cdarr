@@ -30,3 +30,4 @@ Route::middleware(RequireAuthentication::class)->group(function () {
 
 require __DIR__.'/activity.php';
 require __DIR__.'/settings.php';
+require __DIR__.'/system.php';

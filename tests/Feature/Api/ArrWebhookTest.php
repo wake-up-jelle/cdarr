@@ -118,8 +118,8 @@ test('queues single and multi-episode Sonarr downloads with the series ID', func
         ->and($conversions->every(fn (Conversion $conversion): bool => $conversion->arr_connection_id === $connection->id && $conversion->arr_entity_id === 12))->toBeTrue();
 });
 
-test('acknowledges a download without queuing when the file does not exist on disk', function () {
-    $connection = ArrConnection::factory()->create();
+test('records a failed conversion in History when the downloaded file does not exist inside Cdarr', function () {
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr 4K']);
 
     $this->postJson(route('api.v1.webhook', $connection), [
         'eventType' => 'Download',
@@ -127,9 +127,32 @@ test('acknowledges a download without queuing when the file does not exist on di
         'movieFile' => ['path' => '/missing/movie.mkv'],
     ], ['X-Api-Key' => $this->apiKey])
         ->assertOk()
-        ->assertJson(['event' => 'Download', 'status' => 'ok', 'queued' => 0]);
+        ->assertJson(['event' => 'Download', 'status' => 'ok', 'queued' => 0, 'failed' => 1]);
 
-    expect(Conversion::query()->count())->toBe(0);
+    $conversion = Conversion::query()->sole();
+
+    expect($conversion->status)->toBe(ConversionStatus::Failed)
+        ->and($conversion->path)->toBe('/missing/movie.mkv')
+        ->and($conversion->arr_path)->toBe('/missing/movie.mkv')
+        ->and($conversion->arr_connection_id)->toBe($connection->id)
+        ->and($conversion->arr_entity_id)->toBe(9)
+        ->and($conversion->finished_at)->not->toBeNull()
+        ->and($conversion->error)->toBe('Radarr 4K reported /missing/movie.mkv, but that path does not exist or is not accessible by Cdarr. If Radarr 4K sees your media at a different path than Cdarr, add a Remote Path Mapping in Settings → Radarr. Otherwise ensure the path exists and the user running Cdarr can access it.');
+});
+
+test('names the mapped path when a remote path mapping leads to a file that does not exist', function () {
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    ArrPathMapping::factory()->create(['arr_connection_id' => $connection->id, 'remote_path' => '/movies', 'local_path' => '/data/movies']);
+
+    $this->postJson(route('api.v1.webhook', $connection), [
+        'eventType' => 'Download',
+        'movie' => ['id' => 9, 'folderPath' => '/movies/Arrival'],
+        'movieFile' => ['path' => '/movies/Arrival/Arrival.mkv'],
+    ], ['X-Api-Key' => $this->apiKey])
+        ->assertOk()
+        ->assertJson(['failed' => 1]);
+
+    expect(Conversion::query()->sole()->error)->toBe("Radarr reported /movies/Arrival/Arrival.mkv, which your Remote Path Mappings turn into /data/movies/Arrival/Arrival.mkv, but that path does not exist or is not accessible by Cdarr. Check the Remote Path Mappings in Settings → Radarr and Cdarr's volume settings.");
 });
 
 test('ignores non-test webhooks for a disabled connection', function () {

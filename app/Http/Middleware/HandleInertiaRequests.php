@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Actions\CheckSystemHealth;
 use App\Enums\ConversionStatus;
 use App\Models\Conversion;
 use Illuminate\Http\Request;
@@ -39,6 +40,22 @@ class HandleInertiaRequests extends Middleware
             'queueCount' => fn (): int => $request->user() !== null
                 ? Conversion::query()->whereIn('status', ConversionStatus::active())->count()
                 : 0,
+            'systemHealth' => fn (): ?array => $request->user() !== null
+                ? $this->healthSummary()
+                : null,
+        ];
+    }
+
+    /**
+     * @return array{count: int, type: ?string}
+     */
+    private function healthSummary(): array
+    {
+        $checks = app(CheckSystemHealth::class)->latest();
+
+        return [
+            'count' => $checks->count(),
+            'type' => $checks->first()?->type->value,
         ];
     }
 }

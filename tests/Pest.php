@@ -138,3 +138,27 @@ function fakeMountPoints(string ...$mountPoints): void
         return Process::result(output: "{$mountPoint}\n");
     }]);
 }
+
+/**
+ * @return array<string, Closure(PendingProcess): mixed>
+ */
+function systemToolFakes(
+    string $version = '7.1.3-Jellyfin',
+    bool $hasTonemapx = true,
+    bool $hasLibx264 = true,
+    bool $hasOnlyFirstVframe = true,
+    bool $hasFindmnt = true,
+): array {
+    return [
+        "'findmnt' '--version'" => fn () => $hasFindmnt
+            ? Process::result(output: "findmnt from util-linux 2.42.3\n")
+            : Process::result(exitCode: 127),
+        "*'-version'" => fn () => Process::result(output: "ffmpeg version {$version} Copyright (c) 2000-2025 the FFmpeg developers\n"),
+        "*'-filters'" => fn () => Process::result(output: ' ... zscale            V->V       Apply resizing, colorspace and bit depth conversion.'."\n"
+            .($hasTonemapx ? " .S. tonemapx          V->V       SIMD optimized HDR to SDR tonemapping\n" : '')),
+        "*'-encoders'" => fn () => Process::result(output: ' V....D libx265              libx265 H.265 / HEVC (codec hevc)'."\n"
+            .($hasLibx264 ? " V....D libx264              libx264 H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10 (codec h264)\n" : '')),
+        "*'-h' 'long'" => fn () => Process::result(output: "-show_frames        show frames info\n"
+            .($hasOnlyFirstVframe ? "-only_first_vframe  only show first video frame when show_frames is used\n" : '')),
+    ];
+}

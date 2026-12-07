@@ -11,6 +11,12 @@ const props = defineProps<{
 
 const { isCurrentUrl } = useCurrentUrl();
 
+const badgeClasses: Record<NonNullable<NavItem['badgeKind']>, string> = {
+    primary: 'bg-primary text-primary-foreground',
+    warning: 'bg-warning text-white',
+    danger: 'bg-danger text-white',
+};
+
 const isActive = computed(
     () =>
         isCurrentUrl(props.item.href) ||
@@ -41,7 +47,8 @@ const isActive = computed(
             </span>
             <span
                 v-if="!isActive && item.badge && item.badge > 0"
-                class="rounded-full bg-primary px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary-foreground"
+                class="rounded-full px-1.5 py-0.5 text-[11px] leading-none font-medium"
+                :class="badgeClasses[item.badgeKind ?? 'primary']"
             >
                 {{ item.badge }}
             </span>
@@ -62,7 +69,8 @@ const isActive = computed(
                 <span>{{ child.title }}</span>
                 <span
                     v-if="child.badge && child.badge > 0"
-                    class="rounded-full bg-primary px-1.5 py-0.5 text-[11px] leading-none font-medium text-primary-foreground"
+                    class="rounded-full px-1.5 py-0.5 text-[11px] leading-none font-medium"
+                    :class="badgeClasses[child.badgeKind ?? 'primary']"
                 >
                     {{ child.badge }}
                 </span>

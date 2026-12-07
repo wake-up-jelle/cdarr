@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\CheckSystemHealth;
 use App\Enums\ArrType;
 use App\Http\Integrations\Arr\ArrConnector;
 use Database\Factories\ArrConnectionFactory;
@@ -30,6 +31,11 @@ class ArrConnection extends Model
 {
     /** @use HasFactory<ArrConnectionFactory> */
     use HasFactory;
+
+    protected static function booted(): void
+    {
+        static::deleted(fn (ArrConnection $connection) => CheckSystemHealth::forgetArrChecks($connection->id));
+    }
 
     public function connector(): ArrConnector
     {

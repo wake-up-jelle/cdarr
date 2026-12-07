@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Actions\MapArrPath;
 use App\Enums\ConversionStatus;
 use Database\Factories\ConversionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\File;
  * @property int|null $arr_connection_id
  * @property int|null $arr_entity_id
  * @property string $path
+ * @property string|null $arr_path
  * @property ConversionStatus $status
  * @property array<int, string>|null $steps
  * @property array<int, array{area: string, label: string, passed: bool, detail: string}>|null $checks
@@ -32,7 +34,7 @@ use Illuminate\Support\Facades\File;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['arr_connection_id', 'arr_entity_id', 'path', 'status', 'steps', 'checks', 'command', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
+#[Fillable(['arr_connection_id', 'arr_entity_id', 'path', 'arr_path', 'status', 'steps', 'checks', 'command', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
 class Conversion extends Model
 {
     /** @use HasFactory<ConversionFactory> */
@@ -66,6 +68,15 @@ class Conversion extends Model
             'error' => $error,
             'finished_at' => now(),
         ]);
+    }
+
+    public function mappedPath(): string
+    {
+        if ($this->arr_path === null || $this->arrConnection === null) {
+            return $this->path;
+        }
+
+        return (new MapArrPath)->toLocal($this->arrConnection, $this->arr_path);
     }
 
     public function fileName(): string

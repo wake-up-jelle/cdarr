@@ -1,0 +1,252 @@
+<?php
+
+use App\Actions\CheckSystemHealth;
+use App\Actions\EnsureApiKey;
+use App\Data\HealthCheck;
+use App\Enums\ConversionStatus;
+use App\Http\Integrations\Arr\Requests\GetApiInfo;
+use App\Http\Integrations\Arr\Requests\GetNotifications;
+use App\Http\Integrations\Arr\Requests\GetRootFolders;
+use App\Http\Integrations\Arr\Requests\GetSystemStatus;
+use App\Models\ArrConnection;
+use App\Models\ArrPathMapping;
+use App\Models\Conversion;
+use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\Storage;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Laravel\Facades\Saloon;
+
+beforeEach(function () {
+    config(['cdarr.ffmpeg' => PHP_BINARY, 'cdarr.ffprobe' => PHP_BINARY]);
+});
+
+/**
+ * @param  array<int, string>  $rootFolders
+ * @param  array<int, array<string, mixed>>|null  $notifications
+ */
+function fakeRadarrForHealth(array $rootFolders, ?array $notifications = null): void
+{
+    Saloon::fake([
+        GetApiInfo::class => MockResponse::make(['current' => 'v3']),
+        GetSystemStatus::class => MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr', 'version' => '5.0.0']),
+        GetRootFolders::class => MockResponse::make(collect($rootFolders)->map(fn (string $path): array => ['path' => $path, 'accessible' => true])->all()),
+        GetNotifications::class => MockResponse::make($notifications ?? []),
+    ]);
+}
+
+/**
+ * @return array<int, array<string, mixed>>
+ */
+function cdarrWebhookFor(ArrConnection $connection): array
+{
+    $apiKey = app(EnsureApiKey::class)->handle();
+
+    return [[
+        'id' => 1,
+        'name' => 'Cdarr',
+        'implementation' => 'Webhook',
+        'onDownload' => true,
+        'onUpgrade' => true,
+        'onRename' => true,
+        'onMovieFileDelete' => true,
+        'onMovieFileDeleteForUpgrade' => true,
+        'fields' => [
+            ['name' => 'url', 'value' => "http://cdarr:5656/api/v1/webhook/{$connection->id}?apikey={$apiKey}"],
+            ['name' => 'method', 'value' => 1],
+        ],
+    ]];
+}
+
+/**
+ * @return array<int, array{type: string, message: string, link: ?string}>
+ */
+function healthChecks(): array
+{
+    Process::fake(systemToolFakes());
+
+    return app(CheckSystemHealth::class)->handle()->checks->map(fn (HealthCheck $check): array => $check->toArray())->all();
+}
+
+test('reports no issues for a reachable connection with existing root folders and a configured webhook', function () {
+    Storage::fake();
+    Storage::makeDirectory('movies');
+    $connection = ArrConnection::factory()->create();
+    fakeRadarrForHealth([Storage::path('movies')], cdarrWebhookFor($connection));
+
+    Process::fake(systemToolFakes());
+
+    $report = app(CheckSystemHealth::class)->handle();
+
+    expect($report->checks)->toBeEmpty()
+        ->and($report->rootFolders->all())->toBe([Storage::path('movies')]);
+});
+
+test('warns when no Sonarr or Radarr connection is enabled', function () {
+    ArrConnection::factory()->create(['enabled' => false]);
+
+    expect(healthChecks())->toBe([[
+        'type' => 'warning',
+        'message' => 'No Sonarr or Radarr connection is enabled. Cdarr converts files when Sonarr or Radarr imports them, so add one in Settings → Sonarr or Settings → Radarr.',
+        'link' => '/settings/sonarr',
+    ]]);
+});
+
+test('reports a missing ffmpeg or ffprobe as an error', function () {
+    config(['cdarr.ffprobe' => '/nowhere/ffprobe']);
+    ArrConnection::factory()->create(['enabled' => false]);
+
+    expect(healthChecks()[0])->toBe([
+        'type' => 'error',
+        'message' => "ffprobe was not found at /nowhere/ffprobe. Cdarr can't check or convert files without it.",
+        'link' => null,
+    ]);
+});
+
+test('reports a connection Cdarr can not reach', function () {
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr 4K', 'url' => 'http://radarr-4k:7878']);
+    Saloon::fake([GetApiInfo::class => MockResponse::make(status: 401)]);
+
+    expect(healthChecks())->toBe([[
+        'type' => 'error',
+        'message' => "Unable to communicate with Radarr 4K. Radarr rejected the API key. Copy it from Radarr's Settings → General → Security.",
+        'link' => '/settings/radarr',
+    ]]);
+});
+
+test('reports root folders that do not exist inside Cdarr, mentioning the mapping when one applies', function () {
+    Storage::fake();
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    ArrPathMapping::factory()->create(['arr_connection_id' => $connection->id, 'remote_path' => '/movies', 'local_path' => Storage::path('gone')]);
+    fakeRadarrForHealth(['/movies', '/films'], cdarrWebhookFor($connection));
+
+    expect(collect(healthChecks())->pluck('message')->all())->toBe([
+        'The Remote Path Mapping for /movies on Radarr points to '.Storage::path('gone').', but that folder does not exist inside Cdarr. Review your remote path mappings and container volume settings.',
+        'Radarr root folder /movies maps to '.Storage::path('gone').', but that folder does not exist inside Cdarr. Review your remote path mappings and container volume settings.',
+        'Radarr root folder /films does not exist inside Cdarr. Likely missing remote path mapping; review your remote path mappings and container volume settings.',
+    ]);
+});
+
+test('reports a root folder Cdarr can not write to', function () {
+    Storage::fake();
+    Storage::makeDirectory('movies');
+    chmod(Storage::path('movies'), 0555);
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    fakeRadarrForHealth([Storage::path('movies')], cdarrWebhookFor($connection));
+
+    expect(healthChecks())->toBe([[
+        'type' => 'error',
+        'message' => "Cdarr can't write to ".Storage::path('movies')." (Radarr root folder), so converted files can't replace the originals. Make sure the volume isn't mounted read-only and that PUID/PGID can write to it.",
+        'link' => '/settings/radarr',
+    ]]);
+
+    chmod(Storage::path('movies'), 0755);
+})->skip(fn (): bool => posix_getuid() === 0, 'root can write to read-only folders');
+
+test('warns about a missing or outdated webhook', function (bool $hasOutdatedWebhook, string $message) {
+    Storage::fake();
+    Storage::makeDirectory('movies');
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    $webhook = cdarrWebhookFor($connection);
+    $webhook[0]['onRename'] = false;
+    fakeRadarrForHealth([Storage::path('movies')], $hasOutdatedWebhook ? $webhook : []);
+
+    expect(healthChecks())->toBe([['type' => 'warning', 'message' => $message, 'link' => '/settings/radarr']]);
+})->with([
+    'missing' => [false, "Radarr has no Cdarr webhook, so Cdarr doesn't hear about its imports. Set it up in Settings → Radarr."],
+    'outdated' => [true, 'The Cdarr webhook in Radarr is out of date: Missing required triggers: On Rename. Update it in Settings → Radarr.'],
+]);
+
+test('lists errors before warnings', function () {
+    Storage::fake();
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    fakeRadarrForHealth(['/films']);
+
+    expect(collect(healthChecks())->pluck('type')->all())->toBe(['error', 'warning']);
+});
+
+test('warns about recent webhook files Cdarr could not find until a mapping makes them reachable', function () {
+    Storage::fake();
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr', 'enabled' => false]);
+    ArrConnection::factory()->create(['enabled' => false]);
+    Conversion::factory()->create([
+        'arr_connection_id' => $connection->id,
+        'path' => '/movies/Arrival.mkv',
+        'arr_path' => '/movies/Arrival.mkv',
+        'status' => ConversionStatus::Failed,
+        'finished_at' => now()->subHour(),
+    ]);
+
+    expect(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->toContain(
+        "Cdarr couldn't find /movies/Arrival.mkv from Radarr. Likely missing or incorrect remote path mapping.",
+    );
+
+    Storage::put('data/movies/Arrival.mkv', 'video');
+    ArrPathMapping::factory()->create(['arr_connection_id' => $connection->id, 'remote_path' => '/movies', 'local_path' => Storage::path('data/movies')]);
+
+    expect(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->each->not->toContain("couldn't find");
+});
+
+test('does not warn about missing files that are old, already started converting, or were sent again later', function () {
+    $connection = ArrConnection::factory()->create(['enabled' => false]);
+    $failed = ['arr_connection_id' => $connection->id, 'status' => ConversionStatus::Failed];
+
+    Conversion::factory()->create([...$failed, 'arr_path' => '/movies/Old.mkv', 'finished_at' => now()->subDays(2)]);
+    Conversion::factory()->create([...$failed, 'arr_path' => '/movies/Corrupt.mkv', 'started_at' => now()->subMinutes(5), 'finished_at' => now()->subMinute()]);
+    Conversion::factory()->create([...$failed, 'arr_path' => '/movies/Again.mkv', 'finished_at' => now()->subHour()]);
+    Conversion::factory()->create(['arr_connection_id' => $connection->id, 'arr_path' => '/movies/Again.mkv', 'status' => ConversionStatus::Done]);
+
+    expect(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->each->not->toContain("couldn't find");
+});
+
+test('counts several missing files in one warning', function () {
+    $connection = ArrConnection::factory()->create(['enabled' => false]);
+
+    Conversion::factory()->count(2)->sequence(['arr_path' => '/tv/a.mkv'], ['arr_path' => '/tv/b.mkv'])->create([
+        'arr_connection_id' => $connection->id,
+        'status' => ConversionStatus::Failed,
+        'finished_at' => now(),
+    ]);
+
+    expect(app(CheckSystemHealth::class)->latest()->firstWhere('link', '/activity/history?status=failed')?->message)
+        ->toBe("Cdarr couldn't find 2 files from Sonarr or Radarr in the last 24 hours. Likely missing or incorrect remote path mappings.");
+});
+
+test('keeps the last arr results for the sidebar until the connection is checked again or deleted', function () {
+    Storage::fake();
+    Storage::makeDirectory('movies');
+    $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
+    Saloon::fake([GetApiInfo::class => MockResponse::make(status: 401)]);
+
+    Process::fake(systemToolFakes());
+    app(CheckSystemHealth::class)->handle();
+
+    $latestMessages = fn (): array => app(CheckSystemHealth::class)->latest()->pluck('message')->all();
+    $unreachable = "Unable to communicate with Radarr. Radarr rejected the API key. Copy it from Radarr's Settings → General → Security.";
+
+    ArrPathMapping::factory()->create(['arr_connection_id' => $connection->id, 'local_path' => Storage::path('movies')]);
+    $connection->update(['url' => 'http://radarr-new:7878']);
+
+    expect($latestMessages())->toBe([$unreachable]);
+
+    fakeRadarrForHealth([Storage::path('movies')], cdarrWebhookFor($connection));
+    app(CheckSystemHealth::class)->checkConnection($connection);
+
+    expect($latestMessages())->toBe([]);
+
+    Saloon::fake([GetApiInfo::class => MockResponse::make(status: 401)]);
+    app(CheckSystemHealth::class)->checkConnection($connection);
+    $connection->delete();
+    ArrConnection::factory()->create(['name' => 'Sonarr', 'enabled' => false]);
+
+    expect($latestMessages())->not->toContain($unreachable);
+});
+
+test('includes the system tool checks and keeps them for the sidebar', function () {
+    ArrConnection::factory()->create(['enabled' => false]);
+    Process::fake(systemToolFakes(hasTonemapx: false));
+
+    $tonemapxMissing = 'ffmpeg at '.PHP_BINARY." has no tonemapx filter, so Cdarr can't convert HDR or Dolby Vision files.";
+
+    expect(app(CheckSystemHealth::class)->handle()->checks->pluck('message')->all())->toContain($tonemapxMissing)
+        ->and(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->toContain($tonemapxMissing);
+});

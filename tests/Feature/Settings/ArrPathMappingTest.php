@@ -1,12 +1,15 @@
 <?php
 
+use App\Actions\CheckSystemHealth;
 use App\Actions\MapArrPath;
 use App\Http\Integrations\Arr\Requests\GetApiInfo;
+use App\Http\Integrations\Arr\Requests\GetNotifications;
 use App\Http\Integrations\Arr\Requests\GetRootFolders;
 use App\Http\Integrations\Arr\Requests\GetSystemStatus;
 use App\Models\ArrConnection;
 use App\Models\ArrPathMapping;
 use App\Models\User;
+use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use Saloon\Http\Faking\MockResponse;
@@ -63,8 +66,7 @@ test('adds, lists, updates and deletes a remote path mapping when local path exi
             ->has('pathMappings', 1)
             ->where('pathMappings.0.connectionName', 'Radarr 4K')
             ->where('pathMappings.0.remotePath', '/movies')
-            ->where('pathMappings.0.localPath', $localMovies)
-            ->where('pathMappings.0.exists', true),
+            ->where('pathMappings.0.localPath', $localMovies),
         );
 
     $this->put(route('settings.arr.path-mappings.update', ['radarr', $mapping]), [
@@ -182,4 +184,104 @@ test('connection test checks whether mapped root folders exist inside cdarr', fu
                 ['path' => '/unmapped', 'localPath' => '/unmapped', 'accessible' => true, 'existsInCdarr' => false],
             ],
         ]);
+});
+
+test('reports whether each mapping actually works for the arr root folders', function () {
+    Storage::fake();
+    Storage::makeDirectory('data/tv');
+    Storage::makeDirectory('data/anime');
+    Storage::makeDirectory('data/spare');
+
+    $sonarr = ArrConnection::factory()->sonarr()->create();
+    $disabled = ArrConnection::factory()->sonarr()->create(['enabled' => false]);
+    $working = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/tv', 'local_path' => Storage::path('data/tv')]);
+    $broken = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/anime', 'local_path' => Storage::path('data/spare')]);
+    $unused = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/music', 'local_path' => Storage::path('data/anime')]);
+    $offline = ArrPathMapping::factory()->create(['arr_connection_id' => $disabled->id, 'remote_path' => '/tv', 'local_path' => Storage::path('data/tv')]);
+
+    Saloon::fake([
+        GetApiInfo::class => MockResponse::make(['current' => 'v3']),
+        GetSystemStatus::class => MockResponse::make(['appName' => 'Sonarr', 'instanceName' => 'Sonarr', 'version' => '4.0.0']),
+        GetRootFolders::class => MockResponse::make([
+            ['path' => '/tv', 'accessible' => true],
+            ['path' => '/anime/shows', 'accessible' => true],
+        ]),
+        GetNotifications::class => MockResponse::make([]),
+    ]);
+
+    $this->get(route('settings.arr.index', 'sonarr'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->missing('pathMappingStatuses')
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where("pathMappingStatuses.{$working->id}", ['state' => 'ok', 'reason' => null])
+                ->where("pathMappingStatuses.{$broken->id}", [
+                    'state' => 'broken',
+                    'reason' => 'Sonarr root folder /anime/shows maps to '.Storage::path('data/spare/shows').', which does not exist inside Cdarr.',
+                ])
+                ->where("pathMappingStatuses.{$unused->id}", ['state' => 'unused', 'reason' => 'No Sonarr root folder is inside /music.'])
+                ->where("pathMappingStatuses.{$offline->id}", ['state' => 'ok', 'reason' => null]),
+            ),
+        );
+});
+
+test('reports a mapping whose local folder is gone, or whose arr can not be reached', function () {
+    Storage::fake();
+    Storage::makeDirectory('data/tv');
+
+    $sonarr = ArrConnection::factory()->sonarr()->create();
+    $gone = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/films', 'local_path' => '/nowhere/films']);
+    $unknown = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/tv', 'local_path' => Storage::path('data/tv')]);
+
+    Saloon::fake([
+        GetApiInfo::class => MockResponse::make(status: 503),
+        GetNotifications::class => MockResponse::make(status: 503),
+    ]);
+
+    $this->get(route('settings.arr.index', 'sonarr'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where("pathMappingStatuses.{$gone->id}", ['state' => 'missing', 'reason' => '/nowhere/films does not exist inside Cdarr.'])
+                ->where("pathMappingStatuses.{$unknown->id}", ['state' => 'unknown', 'reason' => "Cdarr can't reach Sonarr to check its root folders."]),
+            ),
+        );
+});
+
+test('loading the settings page re-checks its connections so the sidebar badge follows mapping changes', function () {
+    Storage::fake();
+    Storage::makeDirectory('data/tv');
+
+    $sonarr = ArrConnection::factory()->sonarr()->create(['name' => 'Sonarr']);
+
+    Saloon::fake([
+        GetApiInfo::class => MockResponse::make(['current' => 'v3']),
+        GetSystemStatus::class => MockResponse::make(['appName' => 'Sonarr', 'instanceName' => 'Sonarr', 'version' => '4.0.0']),
+        GetRootFolders::class => MockResponse::make([['path' => '/tv', 'accessible' => true]]),
+        GetNotifications::class => MockResponse::make([]),
+    ]);
+
+    $checkSystemHealth = app(CheckSystemHealth::class);
+    Process::fake(systemToolFakes());
+    $checkSystemHealth->handle();
+    $rootFolderErrors = fn (): array => $checkSystemHealth->latest()->pluck('message')->filter(fn (string $message): bool => str_contains($message, 'root folder'))->values()->all();
+
+    expect($rootFolderErrors())->toBe(['Sonarr root folder /tv does not exist inside Cdarr. Likely missing remote path mapping; review your remote path mappings and container volume settings.']);
+
+    $unmapped = $rootFolderErrors();
+    $mapping = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/series', 'local_path' => Storage::path('data/tv')]);
+    $loadSettingsPage = fn () => $this->get(route('settings.arr.index', 'sonarr'))
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload->has('pathMappingStatuses')));
+
+    expect($rootFolderErrors())->toBe($unmapped);
+
+    $loadSettingsPage();
+
+    expect($rootFolderErrors())->toBe($unmapped);
+
+    $mapping->update(['remote_path' => '/tv']);
+
+    expect($rootFolderErrors())->toBe($unmapped);
+
+    $loadSettingsPage();
+
+    expect($rootFolderErrors())->toBe([]);
 });

@@ -77,6 +77,7 @@ test('checks live webhook status for enabled connections via deferred props', fu
     ]];
 
     Saloon::fake([
+        GetApiInfo::class => MockResponse::make(status: 503),
         GetNotifications::class => fn ($pendingRequest): MockResponse => match (true) {
             str_contains($pendingRequest->getUrl(), 'radarr-ok') => MockResponse::make($validWebhook($configured->id, $apiKey)),
             str_contains($pendingRequest->getUrl(), 'radarr-missing') => MockResponse::make([]),
@@ -398,4 +399,44 @@ test('does not set up a webhook through the page of the other arr', function () 
     $this->postJson(route('settings.arr.webhook', ['sonarr', $connection]), [
         'cdarr_url' => 'http://cdarr:5656',
     ])->assertNotFound();
+});
+
+test('checks notifications only once per reachable connection when loading deferred props', function () {
+    $apiKey = app(EnsureApiKey::class)->handle();
+    $radarr = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'cdarr_url' => 'http://cdarr:5656']);
+    $notificationCalls = 0;
+
+    Saloon::fake([
+        GetApiInfo::class => MockResponse::make(['current' => 'v3']),
+        GetSystemStatus::class => MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr', 'version' => '7.0.3']),
+        GetRootFolders::class => MockResponse::make([['path' => '/movies', 'accessible' => true, 'freeSpace' => 1000]]),
+        GetNotifications::class => function () use ($radarr, $apiKey, &$notificationCalls): MockResponse {
+            $notificationCalls++;
+
+            return MockResponse::make([[
+                'id' => 1,
+                'name' => 'Cdarr',
+                'implementation' => 'Webhook',
+                'onDownload' => true,
+                'onUpgrade' => true,
+                'onRename' => true,
+                'onMovieFileDelete' => true,
+                'onMovieFileDeleteForUpgrade' => true,
+                'fields' => [
+                    ['name' => 'url', 'value' => "http://cdarr:5656/api/v1/webhook/{$radarr->id}?apikey={$apiKey}"],
+                    ['name' => 'method', 'value' => 1],
+                ],
+            ]]);
+        },
+    ]);
+
+    $this->get(route('settings.arr.index', 'radarr'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->loadDeferredProps(fn (Assert $reload) => $reload
+                ->where("webhookStatuses.{$radarr->id}.state", 'configured'),
+            ),
+        );
+
+    expect($notificationCalls)->toBe(1);
+    Saloon::assertSentCount(4);
 });

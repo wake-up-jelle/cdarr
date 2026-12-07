@@ -2,10 +2,13 @@
 
 namespace App\Http\Controllers\Settings;
 
+use App\Actions\CheckArrPathMapping;
 use App\Actions\CheckArrWebhook;
+use App\Actions\CheckSystemHealth;
 use App\Actions\EnsureApiKey;
 use App\Actions\SetupArrWebhook;
 use App\Actions\TestArrConnection;
+use App\Data\ArrHealth;
 use App\Enums\ArrType;
 use App\Exceptions\ArrConnectionFailed;
 use App\Http\Controllers\Controller;
@@ -14,7 +17,7 @@ use App\Models\ArrConnection;
 use App\Models\ArrPathMapping;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\File;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -27,6 +30,8 @@ class ArrConnectionController extends Controller
         ArrType $type,
         EnsureApiKey $ensureApiKey,
         CheckArrWebhook $checkArrWebhook,
+        CheckSystemHealth $checkSystemHealth,
+        CheckArrPathMapping $checkArrPathMapping,
     ): Response {
         $apiKey = $ensureApiKey->handle();
         $connections = ArrConnection::query()
@@ -34,6 +39,22 @@ class ArrConnectionController extends Controller
             ->where('type', $type)
             ->orderBy('name')
             ->get();
+
+        /** @var Collection<int, ArrHealth>|null $checkedConnections */
+        $checkedConnections = null;
+        $arrHealthFor = function (ArrConnection $connection) use (&$checkedConnections, $connections, $checkSystemHealth): ?ArrHealth {
+            if (! $connection->enabled) {
+                return null;
+            }
+
+            $checkedConnections ??= $connections
+                ->filter(fn (ArrConnection $item): bool => $item->enabled)
+                ->mapWithKeys(fn (ArrConnection $item): array => [
+                    $item->id => $checkSystemHealth->checkConnection($item),
+                ]);
+
+            return $checkedConnections->get($connection->id);
+        };
 
         return Inertia::render('settings/ArrConnections', [
             'type' => $type->value,
@@ -56,14 +77,25 @@ class ArrConnectionController extends Controller
                     'connectionName' => $connection->name,
                     'remotePath' => $mapping->remote_path,
                     'localPath' => $mapping->local_path,
-                    'exists' => File::isDirectory($mapping->local_path),
                 ]))
                 ->values()
                 ->all(),
+            'pathMappingStatuses' => Inertia::defer(fn (): array => $connections
+                ->map(function (ArrConnection $connection) use ($arrHealthFor, $checkArrPathMapping): array {
+                    $arrHealth = $arrHealthFor($connection);
+
+                    return $connection->pathMappings
+                        ->mapWithKeys(fn (ArrPathMapping $mapping): array => [
+                            $mapping->id => $checkArrPathMapping->handle($mapping, $connection, $arrHealth),
+                        ])
+                        ->all();
+                })
+                ->collapseWithKeys()
+                ->all()),
             'webhookStatuses' => Inertia::defer(fn (): array => $connections
                 ->filter(fn (ArrConnection $connection): bool => $connection->enabled)
                 ->mapWithKeys(fn (ArrConnection $connection): array => [
-                    $connection->id => $checkArrWebhook->handle($connection, $apiKey)->toArray(),
+                    $connection->id => ($arrHealthFor($connection)->webhookStatus ?? $checkArrWebhook->handle($connection, $apiKey))->toArray(),
                 ])
                 ->all()),
         ]);

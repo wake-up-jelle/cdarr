@@ -11,7 +11,7 @@ import {
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
 import { Head, router, useForm, useHttp } from '@inertiajs/vue3';
 import { useClipboard } from '@vueuse/core';
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import ArrConnectionController from '@/actions/App/Http/Controllers/Settings/ArrConnectionController';
 import ArrPathMappingController from '@/actions/App/Http/Controllers/Settings/ArrPathMappingController';
 import SetupArrWebhookController from '@/actions/App/Http/Controllers/Settings/SetupArrWebhookController';
@@ -68,7 +68,11 @@ type ArrPathMapping = {
     connectionName: string;
     remotePath: string;
     localPath: string;
-    exists: boolean;
+};
+
+type PathMappingStatus = {
+    state: 'ok' | 'missing' | 'broken' | 'unused' | 'unknown';
+    reason: string | null;
 };
 
 type TestResult = {
@@ -96,7 +100,52 @@ const props = defineProps<{
     connections: ArrConnection[];
     pathMappings: ArrPathMapping[];
     webhookStatuses?: Record<number, WebhookStatus>;
+    pathMappingStatuses?: Record<number, PathMappingStatus>;
 }>();
+
+const mappingStatusBadges: Record<
+    PathMappingStatus['state'],
+    { label: string; badge: string; text: string }
+> = {
+    ok: {
+        label: 'OK',
+        badge: 'border-success/50 text-success',
+        text: 'text-success',
+    },
+    missing: {
+        label: 'Not found',
+        badge: 'border-destructive/60 text-destructive',
+        text: 'text-destructive',
+    },
+    broken: {
+        label: 'Not working',
+        badge: 'border-destructive/60 text-destructive',
+        text: 'text-destructive',
+    },
+    unused: {
+        label: 'Not used',
+        badge: 'border-warning/60 text-warning',
+        text: 'text-warning',
+    },
+    unknown: {
+        label: 'Unknown',
+        badge: 'text-muted-foreground',
+        text: 'text-muted-foreground',
+    },
+};
+
+function mappingStatus(mapping: ArrPathMapping): PathMappingStatus | null {
+    return props.pathMappingStatuses?.[mapping.id] ?? null;
+}
+
+watch(
+    () => props.pathMappingStatuses,
+    (statuses) => {
+        if (statuses !== undefined) {
+            router.reload({ only: ['systemHealth'] });
+        }
+    },
+);
 
 const isOpen = ref(false);
 const editing = ref<ArrConnection | null>(null);
@@ -403,7 +452,11 @@ function setupWebhook(): void {
                             cdarrUrl: form.cdarr_url.replace(/\/+$/, ''),
                         };
                         router.reload({
-                            only: ['connections', 'webhookStatuses'],
+                            only: [
+                                'connections',
+                                'webhookStatuses',
+                                'pathMappingStatuses',
+                            ],
                         });
                     }
                 },
@@ -671,23 +724,43 @@ function destroy(): void {
                             <td class="px-3 py-2.5 font-mono text-xs">
                                 {{ mapping.remotePath }}
                             </td>
-                            <td class="px-3 py-2.5 font-mono text-xs">
-                                {{ mapping.localPath }}
+                            <td class="px-3 py-2.5">
+                                <div class="font-mono text-xs">
+                                    {{ mapping.localPath }}
+                                </div>
+                                <div
+                                    v-if="mappingStatus(mapping)?.reason"
+                                    class="text-xs"
+                                    :class="
+                                        mappingStatusBadges[
+                                            mappingStatus(mapping)!.state
+                                        ].text
+                                    "
+                                    :data-test="`path-mapping-reason-${mapping.id}`"
+                                >
+                                    {{ mappingStatus(mapping)?.reason }}
+                                </div>
                             </td>
                             <td class="px-3 py-2.5 whitespace-nowrap">
+                                <span
+                                    v-if="pathMappingStatuses === undefined"
+                                    class="inline-block h-[22px] w-16 animate-pulse rounded-full bg-muted"
+                                />
                                 <Badge
-                                    v-if="mapping.exists"
+                                    v-else-if="mappingStatus(mapping)"
                                     variant="outline"
-                                    class="border-success/50 text-success"
+                                    :class="
+                                        mappingStatusBadges[
+                                            mappingStatus(mapping)!.state
+                                        ].badge
+                                    "
+                                    :data-test="`path-mapping-status-${mapping.id}`"
                                 >
-                                    OK
-                                </Badge>
-                                <Badge
-                                    v-else
-                                    variant="outline"
-                                    class="border-destructive/60 text-destructive"
-                                >
-                                    Not found
+                                    {{
+                                        mappingStatusBadges[
+                                            mappingStatus(mapping)!.state
+                                        ].label
+                                    }}
                                 </Badge>
                             </td>
                             <td class="px-3 py-2.5 text-right">

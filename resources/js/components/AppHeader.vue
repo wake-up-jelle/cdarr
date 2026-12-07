@@ -3,6 +3,7 @@ import {
     faBars,
     faCheck,
     faCircleHalfStroke,
+    faHeart,
     faMoon,
     faRightFromBracket,
     faSun,
@@ -32,6 +33,8 @@ const page = usePage<{ canLogout?: boolean }>();
 const canLogout = computed(() => page.props.canLogout ?? false);
 
 const { appearance, resolvedAppearance, updateAppearance } = useAppearance();
+
+const donateUrl = 'https://github.com/sponsors/wake-up-jelle';
 
 const themes: {
     value: Appearance;
@@ -65,6 +68,18 @@ const themes: {
         </button>
 
         <div class="flex flex-1 items-center justify-end gap-1 pr-5">
+            <a
+                :href="donateUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="hidden h-15 w-[35px] items-center justify-center text-[#c4273c] hover:text-[#e0384f] focus-visible:text-[#e0384f] focus-visible:outline-none sm:flex"
+                title="Donate"
+                aria-label="Donate"
+                data-test="donate-link"
+            >
+                <FontAwesomeIcon :icon="faHeart" />
+            </a>
+
             <DropdownMenu>
                 <DropdownMenuTrigger
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"

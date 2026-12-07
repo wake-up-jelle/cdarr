@@ -6,5 +6,6 @@ export type NavItem = {
     href: NonNullable<InertiaLinkProps['href']>;
     icon?: IconDefinition;
     badge?: number;
+    badgeKind?: 'primary' | 'warning' | 'danger';
     children?: NavItem[];
 };

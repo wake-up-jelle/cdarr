@@ -25,7 +25,7 @@ class HistoryController extends Controller
         $statuses = $statusFilter !== null ? [$statusFilter] : ConversionStatus::finished();
 
         $paginator = Conversion::query()
-            ->with('arrConnection')
+            ->with('arrConnection.pathMappings')
             ->whereIn('status', $statuses)
             ->orderByDesc('finished_at')
             ->orderByDesc('id')
@@ -61,7 +61,7 @@ class HistoryController extends Controller
                     'startedAt' => $conversion->started_at?->toIso8601String(),
                     'finishedAt' => $conversion->finished_at?->toIso8601String(),
                     'canRetry' => in_array($conversion->status, [ConversionStatus::Failed, ConversionStatus::Cancelled], true)
-                        && File::isFile($conversion->path),
+                        && File::isFile($conversion->mappedPath()),
                 ])->values()->all(),
                 'currentPage' => $paginator->currentPage(),
                 'lastPage' => $paginator->lastPage(),
@@ -82,13 +82,15 @@ class HistoryController extends Controller
             return back();
         }
 
-        if (! File::isFile($conversion->path)) {
+        $path = $conversion->mappedPath();
+
+        if (! File::isFile($path)) {
             Inertia::flash('toast', ['type' => 'error', 'message' => __("Can't retry :file: the file is no longer on disk.", ['file' => $conversion->fileName()])]);
 
             return back();
         }
 
-        $queued = $queueConversion->handle($conversion->path, $conversion->arrConnection, $conversion->arr_entity_id);
+        $queued = $queueConversion->handle($path, $conversion->arrConnection, $conversion->arr_entity_id, $conversion->arr_path);
 
         Inertia::flash('toast', $queued->wasRecentlyCreated
             ? ['type' => 'success', 'message' => __('Queued :file for conversion.', ['file' => $conversion->fileName()])]

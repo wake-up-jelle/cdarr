@@ -2,6 +2,7 @@
 
 use App\Enums\ConversionStatus;
 use App\Models\ArrConnection;
+use App\Models\ArrPathMapping;
 use App\Models\Conversion;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
@@ -113,6 +114,39 @@ test('does not retry a conversion whose source file is gone on disk', function (
         ->assertInertiaFlash('toast.type', 'error');
 
     expect(Conversion::query()->where('status', ConversionStatus::Queued)->count())->toBe(0);
+});
+
+test('retries a file that was not found by applying the remote path mappings added since', function () {
+    Storage::fake();
+    Storage::put('data/movies/Arrival.mkv', 'video');
+    $radarr = ArrConnection::factory()->create();
+    $failed = Conversion::factory()->create([
+        'arr_connection_id' => $radarr->id,
+        'arr_entity_id' => 42,
+        'path' => '/movies/Arrival.mkv',
+        'arr_path' => '/movies/Arrival.mkv',
+        'status' => ConversionStatus::Failed,
+        'finished_at' => now(),
+    ]);
+
+    $this->get(route('activity.history'))
+        ->assertInertia(fn (Assert $page) => $page->where('conversions.data.0.canRetry', false));
+
+    ArrPathMapping::factory()->create(['arr_connection_id' => $radarr->id, 'remote_path' => '/movies', 'local_path' => Storage::path('data/movies')]);
+
+    $this->get(route('activity.history'))
+        ->assertInertia(fn (Assert $page) => $page->where('conversions.data.0.canRetry', true));
+
+    $this->post(route('activity.history.retry', $failed))
+        ->assertRedirect()
+        ->assertInertiaFlash('toast.type', 'success');
+
+    $queued = Conversion::query()->where('status', ConversionStatus::Queued)->sole();
+
+    expect($queued->path)->toBe(Storage::path('data/movies/Arrival.mkv'))
+        ->and($queued->arr_path)->toBe('/movies/Arrival.mkv')
+        ->and($queued->arr_connection_id)->toBe($radarr->id)
+        ->and($queued->arr_entity_id)->toBe(42);
 });
 
 test('does not retry a conversion that succeeded', function () {

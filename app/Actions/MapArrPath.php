@@ -19,6 +19,18 @@ final class MapArrPath
         return Str::rtrim($normalized, '/');
     }
 
+    public static function isWithin(string $path, string $directory): bool
+    {
+        $path = self::normalize($path);
+        $directory = self::normalize($directory);
+
+        if ($path === '' || $directory === '') {
+            return false;
+        }
+
+        return $path === $directory || Str::startsWith($path, $directory === '/' ? '/' : "{$directory}/");
+    }
+
     public function toLocal(ArrConnection $connection, string $remotePath): string
     {
         return $this->remap($connection, $remotePath, 'remote_path', 'local_path');

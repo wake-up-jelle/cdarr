@@ -67,7 +67,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [x] Activity → Queue with live progress, speed and ETA.
 - [x] Activity → History with the result and reason for every file.
 - [ ] Restore the original from History.
-- [ ] System → Status: version, ffmpeg, paths and disk space.
+- [x] System → Status: version, ffmpeg, paths and disk space.
 - [x] Hide "Log out" when the request was let in without logging in.
 
 ### Publish
