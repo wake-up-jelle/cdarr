@@ -10,3 +10,4 @@ Artisan::command('inspire', function () {
 
 Schedule::command('cdarr:check-health')->everySixHours();
 Schedule::command('cdarr:clean-recycle-bin')->daily();
+Schedule::command('cdarr:prune-events')->daily();

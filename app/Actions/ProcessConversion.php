@@ -16,6 +16,7 @@ use App\Exceptions\ReplaceFailed;
 use App\Models\Conversion;
 use Closure;
 use Illuminate\Support\Facades\Date;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 final readonly class ProcessConversion
@@ -57,6 +58,7 @@ final readonly class ProcessConversion
 
             if ($report->playsEverywhere()) {
                 $this->finishIfQueued($conversion, ConversionStatus::Skipped, checks: $report);
+                Log::info("Skipped {$conversion->fileName()}: already plays everywhere.", ['path' => $path]);
 
                 return;
             }
@@ -111,9 +113,15 @@ final readonly class ProcessConversion
                 'recycled_path' => $recycled,
             ]);
 
+            Log::info("Converted {$conversion->fileName()}.", [
+                'output_path' => $replacement,
+                'recycled_path' => $recycled,
+            ]);
+
             $this->rescanArrItem->handle($conversion);
         } catch (ConversionCancelled) {
             $conversion->finish(ConversionStatus::Cancelled);
+            Log::info("Cancelled conversion of {$conversion->fileName()}.", ['path' => $path]);
         } catch (ConversionInterrupted) {
             $this->requeueAfterInterrupt($conversion);
         } catch (ConversionFailed|ReplaceFailed|ProbeFailed $exception) {
@@ -124,6 +132,7 @@ final readonly class ProcessConversion
             }
 
             $this->finishIfActive($conversion, ConversionStatus::Failed, $exception->getMessage());
+            Log::warning("Failed converting {$conversion->fileName()}: {$exception->getMessage()}", ['path' => $path]);
         } finally {
             if ($onStart !== null) {
                 $onStart(null);

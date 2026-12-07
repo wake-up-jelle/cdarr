@@ -6,6 +6,7 @@ use App\Enums\ConversionStatus;
 use App\Exceptions\ReplaceFailed;
 use App\Models\Conversion;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -64,6 +65,8 @@ final readonly class RestoreOriginal
         $this->pruneEmptyRecycleDirectories(File::dirname($recycled), $recycledMount.'/'.ReplaceOriginal::RECYCLE_BIN);
 
         $conversion->update(['recycled_path' => null]);
+
+        Log::info("Restored original {$conversion->fileName()}.", ['path' => $original]);
 
         $this->rescanArrItem->handle($conversion);
     }
