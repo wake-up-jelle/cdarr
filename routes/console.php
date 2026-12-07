@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ScheduledTask;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -8,6 +9,7 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('cdarr:check-health')->everySixHours();
-Schedule::command('cdarr:clean-recycle-bin')->daily();
-Schedule::command('cdarr:prune-events')->daily();
+foreach (ScheduledTask::cases() as $task) {
+    Schedule::command("cdarr:run-task {$task->value} --scheduled")
+        ->cron($task->cronExpression());
+}

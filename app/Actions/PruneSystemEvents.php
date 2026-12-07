@@ -3,6 +3,7 @@
 namespace App\Actions;
 
 use App\Models\SystemEvent;
+use App\Models\TaskRun;
 
 final readonly class PruneSystemEvents
 {
@@ -24,6 +25,21 @@ final readonly class PruneSystemEvents
         if ($cutoffId !== null) {
             $deleted += SystemEvent::query()
                 ->where('id', '<=', $cutoffId)
+                ->delete();
+        }
+
+        TaskRun::query()
+            ->where('started_at', '<', now()->subDays($maxDays))
+            ->delete();
+
+        $runCutoffId = TaskRun::query()
+            ->orderByDesc('id')
+            ->skip(500)
+            ->value('id');
+
+        if ($runCutoffId !== null) {
+            TaskRun::query()
+                ->where('id', '<=', $runCutoffId)
                 ->delete();
         }
 

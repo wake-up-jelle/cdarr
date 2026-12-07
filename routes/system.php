@@ -3,12 +3,16 @@
 use App\Http\Controllers\System\EventsController;
 use App\Http\Controllers\System\LogFilesController;
 use App\Http\Controllers\System\StatusController;
+use App\Http\Controllers\System\TasksController;
 use App\Http\Middleware\RequireAuthentication;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(RequireAuthentication::class)->group(function () {
     Route::redirect('system', '/system/status')->name('system');
     Route::get('system/status', StatusController::class)->name('system.status');
+
+    Route::get('system/tasks', [TasksController::class, 'index'])->name('system.tasks');
+    Route::post('system/tasks/{task}/run', [TasksController::class, 'run'])->name('system.tasks.run');
 
     Route::get('system/events', [EventsController::class, 'index'])->name('system.events');
     Route::delete('system/events', [EventsController::class, 'destroy'])->name('system.events.clear');

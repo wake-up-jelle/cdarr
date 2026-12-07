@@ -199,11 +199,49 @@ export function useDateFormat() {
         return formatShortDate(iso);
     }
 
+    function formatFutureDateCell(
+        iso: string | null | undefined,
+        nowMs = Date.now(),
+    ): string {
+        const date = parseDate(iso);
+
+        if (!date) {
+            return '—';
+        }
+
+        if (!settings.value.showRelativeDates) {
+            return `${formatShortDate(iso)} ${formatTime(iso)}`;
+        }
+
+        const diffSeconds = Math.floor((date.getTime() - nowMs) / 1000);
+
+        if (diffSeconds <= 60) {
+            return 'now';
+        }
+
+        const diffMinutes = Math.round(diffSeconds / 60);
+
+        if (diffMinutes < 60) {
+            return `in ${diffMinutes}m`;
+        }
+
+        const diffHours = Math.round(diffMinutes / 60);
+
+        if (diffHours < 24) {
+            return `in ${diffHours}h`;
+        }
+
+        const diffDays = Math.round(diffHours / 24);
+
+        return `in ${diffDays}d`;
+    }
+
     return {
         formatShortDate,
         formatLongDate,
         formatTime,
         formatDateTime,
         formatDateCell,
+        formatFutureDateCell,
     };
 }

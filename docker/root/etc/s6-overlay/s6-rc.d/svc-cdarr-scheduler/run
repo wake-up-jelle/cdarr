@@ -3,6 +3,6 @@
 
 cd /app || exit 1
 
-s6-setuidgid abc php artisan cdarr:check-health
+s6-setuidgid abc php artisan cdarr:run-task check_health --scheduled
 
 exec s6-setuidgid abc php artisan schedule:work
