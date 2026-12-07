@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Data\CompatibilityReport;
 use App\Data\ConversionProgress;
 use App\Data\FfmpegCommand;
+use App\Data\MediaManagementSettings;
 use App\Data\PlaybackProfile;
 use App\Enums\ConversionStatus;
 use App\Exceptions\ConversionCancelled;
@@ -13,7 +14,6 @@ use App\Exceptions\ConversionInterrupted;
 use App\Exceptions\ProbeFailed;
 use App\Exceptions\ReplaceFailed;
 use App\Models\Conversion;
-use App\Models\Setting;
 use Closure;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Str;
@@ -27,6 +27,7 @@ final readonly class ProcessConversion
     public function __construct(
         private AnalyseMediaFile $analyseMediaFile,
         private CheckPlaybackCompatibility $checkPlaybackCompatibility,
+        private CheckFreeDiskSpace $checkFreeDiskSpace,
         private ConvertMediaFile $convertMediaFile,
         private ReplaceOriginal $replaceOriginal,
         private RescanArrItem $rescanArrItem,
@@ -46,7 +47,8 @@ final readonly class ProcessConversion
 
         $path = $conversion->path;
         $replacement = ReplaceOriginal::replacementPathFor($path);
-        $useRecycleBin = Setting::read(self::RECYCLE_BIN_SETTING) === 'enabled';
+        $mediaManagement = MediaManagementSettings::current();
+        $useRecycleBin = $mediaManagement->recycleBin;
 
         try {
             $info = $this->analyseMediaFile->handle($path);
@@ -66,6 +68,7 @@ final readonly class ProcessConversion
             }
 
             $this->replaceOriginal->recycleBinPathFor($path, $useRecycleBin);
+            $this->checkFreeDiskSpace->handle($path, $mediaManagement);
 
             if ($isInterrupted !== null && $isInterrupted()) {
                 return;

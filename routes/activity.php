@@ -11,4 +11,5 @@ Route::middleware(RequireAuthentication::class)->group(function () {
     Route::post('activity/queue/{conversion}/cancel', [QueueController::class, 'cancel'])->name('activity.queue.cancel');
     Route::get('activity/history', [HistoryController::class, 'index'])->name('activity.history');
     Route::post('activity/history/{conversion}/retry', [HistoryController::class, 'retry'])->name('activity.history.retry');
+    Route::post('activity/history/{conversion}/restore', [HistoryController::class, 'restore'])->name('activity.history.restore');
 });

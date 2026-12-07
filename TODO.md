@@ -66,7 +66,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 - [x] Activity → Queue with live progress, speed and ETA.
 - [x] Activity → History with the result and reason for every file.
-- [ ] Restore the original from History.
+- [x] Restore the original from History.
 - [x] System → Status: version, ffmpeg, paths and disk space.
 - [x] Hide "Log out" when the request was let in without logging in.
 
@@ -113,7 +113,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] System → Tasks: scheduled tasks with "run now", plus the queued ones.
 - [ ] Health checks with the arrs' warning banner: arr unreachable, path mapping broken, low disk space, encoder down.
 - [x] Log level setting.
-- [ ] Settings → Media Management: recycle bin on or off (off by default), its location and retention, file permissions.
+- [x] Settings → Media Management: recycle bin on or off (off by default), its location and retention, file permissions.
 
 ## Release 3: speed and control
 

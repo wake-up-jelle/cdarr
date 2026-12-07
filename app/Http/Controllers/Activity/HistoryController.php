@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Activity;
 
 use App\Actions\QueueConversion;
+use App\Actions\RestoreOriginal;
 use App\Enums\ConversionStatus;
+use App\Exceptions\ReplaceFailed;
 use App\Http\Controllers\Controller;
 use App\Models\Conversion;
 use Illuminate\Http\RedirectResponse;
@@ -62,6 +64,9 @@ class HistoryController extends Controller
                     'finishedAt' => $conversion->finished_at?->toIso8601String(),
                     'canRetry' => in_array($conversion->status, [ConversionStatus::Failed, ConversionStatus::Cancelled], true)
                         && File::isFile($conversion->mappedPath()),
+                    'canRestore' => $conversion->status === ConversionStatus::Done
+                        && $conversion->recycled_path !== null
+                        && File::isFile($conversion->recycled_path),
                 ])->values()->all(),
                 'currentPage' => $paginator->currentPage(),
                 'lastPage' => $paginator->lastPage(),
@@ -95,6 +100,21 @@ class HistoryController extends Controller
         Inertia::flash('toast', $queued->wasRecentlyCreated
             ? ['type' => 'success', 'message' => __('Queued :file for conversion.', ['file' => $conversion->fileName()])]
             : ['type' => 'info', 'message' => __(':file is already in the queue.', ['file' => $conversion->fileName()])]);
+
+        return back();
+    }
+
+    public function restore(Conversion $conversion, RestoreOriginal $restoreOriginal): RedirectResponse
+    {
+        try {
+            $restoreOriginal->handle($conversion);
+        } catch (ReplaceFailed $exception) {
+            Inertia::flash('toast', ['type' => 'error', 'message' => $exception->getMessage()]);
+
+            return back();
+        }
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => __('Restored original :file.', ['file' => $conversion->fileName()])]);
 
         return back();
     }

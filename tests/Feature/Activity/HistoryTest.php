@@ -1,12 +1,15 @@
 <?php
 
 use App\Enums\ConversionStatus;
+use App\Http\Integrations\Arr\Requests\TriggerCommand;
 use App\Models\ArrConnection;
 use App\Models\ArrPathMapping;
 use App\Models\Conversion;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use Saloon\Http\Faking\MockResponse;
+use Saloon\Laravel\Facades\Saloon;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
@@ -166,4 +169,104 @@ test('guests can not see history', function () {
     auth()->logout();
 
     $this->get(route('activity.history'))->assertRedirect(route('login'));
+});
+
+test('restores the original file from the recycle bin, deletes the converted output, and rescans arr', function () {
+    Storage::fake();
+    fakeMountPoints(Storage::path(''));
+
+    $radarr = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'api_version' => 'v3']);
+    Saloon::fake([
+        TriggerCommand::class => MockResponse::make(['id' => 1, 'name' => 'RescanMovie', 'status' => 'queued'], 201),
+    ]);
+
+    Storage::put('movies/Arrival.mp4', 'converted');
+    Storage::put('.cdarr-recycle/2026-12-07/movies/Arrival.mkv', 'original-mkv');
+
+    $conversion = Conversion::factory()->create([
+        'arr_connection_id' => $radarr->id,
+        'arr_entity_id' => 42,
+        'path' => Storage::path('movies/Arrival.mkv'),
+        'output_path' => Storage::path('movies/Arrival.mp4'),
+        'recycled_path' => Storage::path('.cdarr-recycle/2026-12-07/movies/Arrival.mkv'),
+        'status' => ConversionStatus::Done,
+        'finished_at' => now(),
+    ]);
+
+    $this->get(route('activity.history'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('conversions.data.0.canRestore', true),
+        );
+
+    $this->from(route('activity.history'))
+        ->post(route('activity.history.restore', $conversion))
+        ->assertRedirect(route('activity.history'))
+        ->assertInertiaFlash('toast.type', 'success');
+
+    expect($conversion->fresh()?->recycled_path)->toBeNull()
+        ->and(Storage::get('movies/Arrival.mkv'))->toBe('original-mkv');
+    Storage::assertMissing('movies/Arrival.mp4');
+    Storage::assertMissing('.cdarr-recycle');
+
+    Saloon::assertSent(fn ($request, $response): bool => $request instanceof TriggerCommand
+        && $response->getPendingRequest()->body()?->all() === ['name' => 'RescanMovie', 'movieId' => 42]);
+});
+
+test('restores a same-extension mp4 conversion in place', function () {
+    Storage::fake();
+    fakeMountPoints(Storage::path(''));
+
+    Storage::put('movies/Dune.mp4', 'converted-mp4');
+    Storage::put('.cdarr-recycle/2026-12-07/movies/Dune.mp4', 'original-mp4');
+
+    $conversion = Conversion::factory()->create([
+        'path' => Storage::path('movies/Dune.mp4'),
+        'output_path' => Storage::path('movies/Dune.mp4'),
+        'recycled_path' => Storage::path('.cdarr-recycle/2026-12-07/movies/Dune.mp4'),
+        'status' => ConversionStatus::Done,
+        'finished_at' => now(),
+    ]);
+
+    $this->from(route('activity.history'))
+        ->post(route('activity.history.restore', $conversion))
+        ->assertRedirect(route('activity.history'))
+        ->assertInertiaFlash('toast.type', 'success');
+
+    expect($conversion->fresh()?->recycled_path)->toBeNull()
+        ->and(Storage::get('movies/Dune.mp4'))->toBe('original-mp4');
+});
+
+test('reports an error when the recycled backup is missing', function () {
+    Storage::fake();
+    fakeMountPoints(Storage::path(''));
+
+    Storage::put('movies/Missing.mp4', 'converted');
+
+    $conversion = Conversion::factory()->create([
+        'path' => Storage::path('movies/Missing.mkv'),
+        'output_path' => Storage::path('movies/Missing.mp4'),
+        'recycled_path' => Storage::path('.cdarr-recycle/2026-12-07/movies/Missing.mkv'),
+        'status' => ConversionStatus::Done,
+        'finished_at' => now(),
+    ]);
+
+    $this->get(route('activity.history'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('conversions.data.0.canRestore', false),
+        );
+
+    $this->from(route('activity.history'))
+        ->post(route('activity.history.restore', $conversion))
+        ->assertRedirect(route('activity.history'))
+        ->assertInertiaFlash('toast.type', 'error');
+
+    Storage::assertExists('movies/Missing.mp4');
+});
+
+test('guests can not restore a conversion', function () {
+    auth()->logout();
+    $conversion = Conversion::factory()->create(['status' => ConversionStatus::Done]);
+
+    $this->post(route('activity.history.restore', $conversion))
+        ->assertRedirect(route('login'));
 });

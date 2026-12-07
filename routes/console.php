@@ -9,3 +9,4 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command('cdarr:check-health')->everySixHours();
+Schedule::command('cdarr:clean-recycle-bin')->daily();

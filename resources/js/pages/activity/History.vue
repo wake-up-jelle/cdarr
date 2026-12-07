@@ -8,6 +8,7 @@ import {
     faClockRotateLeft,
     faFilm,
     faForwardStep,
+    faRotateLeft,
     faRotateRight,
     faTv,
 } from '@fortawesome/free-solid-svg-icons';
@@ -62,6 +63,7 @@ type HistoryConversion = {
     startedAt: string | null;
     finishedAt: string | null;
     canRetry: boolean;
+    canRestore: boolean;
 };
 
 type PaginatedConversions = {
@@ -90,6 +92,7 @@ const filters = [
 
 const isRefreshing = ref(false);
 const retryingIds = ref<number[]>([]);
+const restoringIds = ref<number[]>([]);
 const inspecting = ref<HistoryConversion | null>(null);
 
 const isInspectingOpen = computed({
@@ -149,6 +152,35 @@ function retry(conversion: HistoryConversion): void {
             },
             onFinish: () => {
                 retryingIds.value = retryingIds.value.filter(
+                    (id) => id !== conversion.id,
+                );
+            },
+        },
+    );
+}
+
+function restore(conversion: HistoryConversion): void {
+    if (
+        restoringIds.value.includes(conversion.id) ||
+        !window.confirm(
+            `Restore the original ${conversion.fileName}? This replaces the converted file with the backup from the recycle bin.`,
+        )
+    ) {
+        return;
+    }
+
+    restoringIds.value = [...restoringIds.value, conversion.id];
+
+    router.post(
+        HistoryController.restore.url(conversion.id),
+        {},
+        {
+            preserveScroll: true,
+            onSuccess: () => {
+                inspecting.value = null;
+            },
+            onFinish: () => {
+                restoringIds.value = restoringIds.value.filter(
                     (id) => id !== conversion.id,
                 );
             },
@@ -386,6 +418,20 @@ function exactTime(iso: string | null): string {
                                 class="px-3 py-2.5 text-right whitespace-nowrap"
                             >
                                 <div class="inline-flex items-center gap-2">
+                                    <button
+                                        v-if="conversion.canRestore"
+                                        type="button"
+                                        class="text-muted-foreground hover:text-primary disabled:opacity-50"
+                                        :disabled="
+                                            restoringIds.includes(conversion.id)
+                                        "
+                                        :aria-label="`Restore original ${conversion.fileName}`"
+                                        title="Restore original"
+                                        :data-test="`restore-conversion-${conversion.id}`"
+                                        @click="restore(conversion)"
+                                    >
+                                        <FontAwesomeIcon :icon="faRotateLeft" />
+                                    </button>
                                     <button
                                         v-if="conversion.canRetry"
                                         type="button"
@@ -628,8 +674,20 @@ function exactTime(iso: string | null): string {
                 </details>
             </div>
 
-            <DialogFooter v-if="inspecting.canRetry">
+            <DialogFooter v-if="inspecting.canRetry || inspecting.canRestore">
                 <Button
+                    v-if="inspecting.canRestore"
+                    type="button"
+                    variant="outline"
+                    :disabled="restoringIds.includes(inspecting.id)"
+                    data-test="restore-original-button"
+                    @click="restore(inspecting)"
+                >
+                    <FontAwesomeIcon :icon="faRotateLeft" />
+                    Restore Original
+                </Button>
+                <Button
+                    v-if="inspecting.canRetry"
                     type="button"
                     variant="outline"
                     :disabled="retryingIds.includes(inspecting.id)"

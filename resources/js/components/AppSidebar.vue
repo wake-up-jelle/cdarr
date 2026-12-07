@@ -7,6 +7,7 @@ import { activity, settings, system } from '@/routes';
 import { history, queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
+import { edit as editMediaManagement } from '@/routes/settings/media-management';
 import { status } from '@/routes/system';
 import { files as logFiles } from '@/routes/system/logs';
 import type { NavItem } from '@/types';
@@ -45,6 +46,7 @@ const items = computed<NavItem[]>(() => [
         icon: faGears,
         children: [
             { title: 'General', href: editGeneral() },
+            { title: 'Media Management', href: editMediaManagement() },
             { title: 'Sonarr', href: arrIndex('sonarr') },
             { title: 'Radarr', href: arrIndex('radarr') },
         ],
