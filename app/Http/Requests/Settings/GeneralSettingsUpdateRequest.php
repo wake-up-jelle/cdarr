@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Settings;
 
 use App\Enums\AuthenticationRequired;
+use App\Enums\LogLevel;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -22,6 +23,7 @@ class GeneralSettingsUpdateRequest extends FormRequest
 
         return [
             'authentication_required' => ['required', Rule::enum(AuthenticationRequired::class)],
+            'log_level' => ['sometimes', 'required', Rule::enum(LogLevel::class)],
             'username' => [
                 Rule::excludeIf($this->usesExternalAuthentication()),
                 'required',

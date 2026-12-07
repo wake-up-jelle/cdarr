@@ -2,6 +2,7 @@
 
 use App\Actions\EnsureApiKey;
 use App\Enums\AuthenticationRequired;
+use App\Enums\LogLevel;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -148,4 +149,43 @@ test('settings reject a new password that does not match its confirmation', func
         ->assertSessionHasErrors(['password' => 'The password field confirmation does not match.']);
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
+});
+
+test('general settings defaults log level to debug and updates it', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('settings.general.edit'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('logLevel', 'debug')
+            ->has('logLevelOptions', 3),
+        );
+
+    $this->actingAs($user)
+        ->from(route('settings.general.edit'))
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'log_level' => 'warning',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('settings.general.edit'));
+
+    expect(LogLevel::current())->toBe(LogLevel::Warning)
+        ->and(config('logging.channels.daily.level'))->toBe('warning')
+        ->and(config('logging.channels.stderr.level'))->toBe('warning');
+});
+
+test('settings reject an invalid log level', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'log_level' => 'verbose',
+        ])
+        ->assertSessionHasErrors(['log_level']);
+
+    expect(LogLevel::current())->toBe(LogLevel::Debug);
 });

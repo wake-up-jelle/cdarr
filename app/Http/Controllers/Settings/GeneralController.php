@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Settings;
 
 use App\Actions\EnsureApiKey;
 use App\Enums\AuthenticationRequired;
+use App\Enums\LogLevel;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Settings\GeneralSettingsUpdateRequest;
 use App\Models\User;
@@ -24,6 +25,8 @@ class GeneralController extends Controller
             'username' => User::query()->value('username'),
             'passwordRules' => Password::defaults()->toPasswordRulesString(),
             'apiKey' => $ensureApiKey->handle(),
+            'logLevel' => LogLevel::current()->value,
+            'logLevelOptions' => LogLevel::options(),
         ]);
     }
 
@@ -31,6 +34,7 @@ class GeneralController extends Controller
     {
         $user = DB::transaction(function () use ($request): ?User {
             $request->enum('authentication_required', AuthenticationRequired::class)?->save();
+            $request->enum('log_level', LogLevel::class)?->save();
 
             if ($request->usesExternalAuthentication()) {
                 return null;

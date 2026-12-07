@@ -109,10 +109,10 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 ### System (like Sonarr/Radarr)
 
 - [ ] System → Events.
-- [ ] System → Log Files: view and download.
+- [x] System → Log Files: view and download.
 - [ ] System → Tasks: scheduled tasks with "run now", plus the queued ones.
 - [ ] Health checks with the arrs' warning banner: arr unreachable, path mapping broken, low disk space, encoder down.
-- [ ] Log level setting.
+- [x] Log level setting.
 - [ ] Settings → Media Management: recycle bin on or off (off by default), its location and retention, file permissions.
 
 ## Release 3: speed and control

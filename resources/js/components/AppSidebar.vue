@@ -8,6 +8,7 @@ import { history, queue } from '@/routes/activity';
 import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
 import { status } from '@/routes/system';
+import { files as logFiles } from '@/routes/system/logs';
 import type { NavItem } from '@/types';
 
 defineProps<{
@@ -60,6 +61,10 @@ const items = computed<NavItem[]>(() => [
                 href: status(),
                 badge: healthCount.value,
                 badgeKind: healthBadgeKind.value,
+            },
+            {
+                title: 'Log Files',
+                href: logFiles(),
             },
         ],
     },

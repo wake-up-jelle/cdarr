@@ -36,9 +36,12 @@ const props = defineProps<{
     username: string | null;
     passwordRules: string;
     apiKey: string;
+    logLevel: string;
+    logLevelOptions: SelectOption[];
 }>();
 
 const authenticationRequired = ref(props.authenticationRequired);
+const logLevel = ref(props.logLevel);
 const regeneratingApiKey = ref(false);
 
 const { copy, copied } = useClipboard({ legacy: true });
@@ -219,6 +222,34 @@ function regenerateApiKey(): void {
                             />
                         </Button>
                     </div>
+                </FormGroup>
+            </FieldSet>
+
+            <FieldSet legend="Logging">
+                <FormGroup
+                    label="Log Level"
+                    for="log_level"
+                    help-text="Controls how much detail Cdarr writes to /config/log and container output."
+                    :error="errors.log_level"
+                >
+                    <Select v-model="logLevel" name="log_level">
+                        <SelectTrigger
+                            id="log_level"
+                            :aria-invalid="Boolean(errors.log_level)"
+                            data-test="log-level-select"
+                        >
+                            <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem
+                                v-for="option in logLevelOptions"
+                                :key="option.value"
+                                :value="option.value"
+                            >
+                                {{ option.label }}
+                            </SelectItem>
+                        </SelectContent>
+                    </Select>
                 </FormGroup>
             </FieldSet>
 

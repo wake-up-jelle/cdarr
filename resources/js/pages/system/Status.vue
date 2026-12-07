@@ -13,6 +13,7 @@ import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { files as logFiles } from '@/routes/system/logs';
 
 type HealthCheck = {
     type: 'warning' | 'error';
@@ -215,7 +216,14 @@ function diskBarClass(usedPercent: number): string {
                     <FontAwesomeIcon :icon="faCircleInfo" class="text-info" />
                     <AlertDescription class="inline">
                         You can find more information about the cause of these
-                        health check messages in the log files in
+                        health check messages in the
+                        <Link
+                            :href="logFiles()"
+                            class="text-link hover:text-link-hover hover:underline"
+                        >
+                            log files
+                        </Link>
+                        in
                         <code>{{ about.appDataDirectory }}/log</code>.
                     </AlertDescription>
                 </Alert>

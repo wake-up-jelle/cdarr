@@ -2,7 +2,9 @@
 
 namespace App\Providers;
 
+use App\Enums\LogLevel;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\ServiceProvider;
@@ -24,6 +26,15 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+        $this->configureLogging();
+    }
+
+    protected function configureLogging(): void
+    {
+        try {
+            LogLevel::current()->apply();
+        } catch (QueryException) {
+        }
     }
 
     /**

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\System\LogFilesController;
 use App\Http\Controllers\System\StatusController;
 use App\Http\Middleware\RequireAuthentication;
 use Illuminate\Support\Facades\Route;
@@ -7,4 +8,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(RequireAuthentication::class)->group(function () {
     Route::redirect('system', '/system/status')->name('system');
     Route::get('system/status', StatusController::class)->name('system.status');
+
+    Route::get('system/logs/files', [LogFilesController::class, 'index'])->name('system.logs.files');
+    Route::get('system/logs/files/{filename}', [LogFilesController::class, 'show'])->name('system.logs.files.show');
+    Route::get('system/logs/files/{filename}/download', [LogFilesController::class, 'download'])->name('system.logs.files.download');
+    Route::delete('system/logs/files', [LogFilesController::class, 'destroy'])->name('system.logs.files.clear');
 });
