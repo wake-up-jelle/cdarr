@@ -8,6 +8,7 @@ use Cron\CronExpression;
 enum ScheduledTask: string
 {
     case CheckHealth = 'check_health';
+    case CheckUpdates = 'check_updates';
     case CleanRecycleBin = 'clean_recycle_bin';
     case PruneEvents = 'prune_events';
 
@@ -15,6 +16,7 @@ enum ScheduledTask: string
     {
         return match ($this) {
             self::CheckHealth => 'Check Health',
+            self::CheckUpdates => 'Application Update Check',
             self::CleanRecycleBin => 'Clean Up Recycle Bin',
             self::PruneEvents => 'Housekeeping',
         };
@@ -24,6 +26,7 @@ enum ScheduledTask: string
     {
         return match ($this) {
             self::CheckHealth => 'cdarr:check-health',
+            self::CheckUpdates => 'cdarr:check-updates',
             self::CleanRecycleBin => 'cdarr:clean-recycle-bin',
             self::PruneEvents => 'cdarr:prune-events',
         };
@@ -33,6 +36,7 @@ enum ScheduledTask: string
     {
         return match ($this) {
             self::CheckHealth => '0 */6 * * *',
+            self::CheckUpdates => '0 */6 * * *',
             self::CleanRecycleBin => '0 0 * * *',
             self::PruneEvents => '0 0 * * *',
         };
@@ -42,6 +46,7 @@ enum ScheduledTask: string
     {
         return match ($this) {
             self::CheckHealth => '6 hours',
+            self::CheckUpdates => '6 hours',
             self::CleanRecycleBin => '1 day',
             self::PruneEvents => '1 day',
         };
