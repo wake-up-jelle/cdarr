@@ -2,6 +2,7 @@
 import { faFloppyDisk } from '@fortawesome/free-solid-svg-icons';
 import { Head, useForm } from '@inertiajs/vue3';
 import MediaManagementController from '@/actions/App/Http/Controllers/Settings/MediaManagementController';
+import AdvancedSettingsButton from '@/components/AdvancedSettingsButton.vue';
 import FieldSet from '@/components/FieldSet.vue';
 import FormGroup from '@/components/FormGroup.vue';
 import PageContentBody from '@/components/PageContentBody.vue';
@@ -9,12 +10,17 @@ import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { useAdvancedSettings } from '@/composables/useAdvancedSettings';
 
 const props = defineProps<{
     recycleBin: boolean;
     recycleBinCleanupDays: number;
     skipFreeSpaceCheck: boolean;
     minimumFreeSpaceMb: number;
+    preserveFileDate: boolean;
+    setPermissions: boolean;
+    chmodFile: string;
+    chownGroup: string;
 }>();
 
 const form = useForm({
@@ -22,7 +28,13 @@ const form = useForm({
     recycle_bin_cleanup_days: props.recycleBinCleanupDays,
     skip_free_space_check: props.skipFreeSpaceCheck,
     minimum_free_space_mb: props.minimumFreeSpaceMb,
+    preserve_file_date: props.preserveFileDate,
+    set_permissions: props.setPermissions,
+    chmod_file: props.chmodFile,
+    chown_group: props.chownGroup,
 });
+
+const { showAdvancedSettings } = useAdvancedSettings();
 
 function submit(): void {
     form.put(MediaManagementController.update.url(), {
@@ -39,6 +51,7 @@ function submit(): void {
 
     <form class="flex min-h-0 flex-1 flex-col" @submit.prevent="submit">
         <PageToolbar>
+            <AdvancedSettingsButton />
             <PageToolbarButton
                 type="submit"
                 :label="form.isDirty ? 'Save Changes' : 'No Changes'"
@@ -89,14 +102,32 @@ function submit(): void {
                         <span class="text-sm text-muted-foreground">days</span>
                     </div>
                 </FormGroup>
+
+                <FormGroup
+                    v-if="showAdvancedSettings"
+                    label="Preserve File Date"
+                    for="preserve_file_date"
+                    help-text="Keep the original file's modification timestamp on the converted file so media servers do not treat older titles as recently added."
+                    :error="form.errors.preserve_file_date"
+                    is-advanced
+                >
+                    <div class="pt-1.5">
+                        <Checkbox
+                            id="preserve_file_date"
+                            v-model="form.preserve_file_date"
+                            data-test="preserve-file-date-checkbox"
+                        />
+                    </div>
+                </FormGroup>
             </FieldSet>
 
-            <FieldSet legend="Disk Space">
+            <FieldSet v-if="showAdvancedSettings" legend="Disk Space">
                 <FormGroup
                     label="Skip Free Space Check"
                     for="skip_free_space_check"
                     help-text="Use when Cdarr is unable to detect free space from your media volumes."
                     :error="form.errors.skip_free_space_check"
+                    is-advanced
                 >
                     <div class="pt-1.5">
                         <Checkbox
@@ -112,6 +143,7 @@ function submit(): void {
                     for="minimum_free_space_mb"
                     help-text="Conversion will fail before starting ffmpeg if less than the source file size plus this buffer is available on disk."
                     :error="form.errors.minimum_free_space_mb"
+                    is-advanced
                 >
                     <div class="flex items-center gap-2">
                         <Input
@@ -129,6 +161,60 @@ function submit(): void {
                         />
                         <span class="text-sm text-muted-foreground">MB</span>
                     </div>
+                </FormGroup>
+            </FieldSet>
+
+            <FieldSet v-if="showAdvancedSettings" legend="Permissions">
+                <FormGroup
+                    label="Set Permissions"
+                    for="set_permissions"
+                    help-text="Apply chmod and optional group ownership to converted files after replacing the original."
+                    :error="form.errors.set_permissions"
+                    is-advanced
+                >
+                    <div class="pt-1.5">
+                        <Checkbox
+                            id="set_permissions"
+                            v-model="form.set_permissions"
+                            data-test="set-permissions-checkbox"
+                        />
+                    </div>
+                </FormGroup>
+
+                <FormGroup
+                    v-if="form.set_permissions"
+                    label="chmod File"
+                    for="chmod_file"
+                    help-text="Octal permissions applied to converted files (e.g. 0664 for rw-rw-r--)."
+                    :error="form.errors.chmod_file"
+                    is-advanced
+                >
+                    <Input
+                        id="chmod_file"
+                        v-model="form.chmod_file"
+                        class="w-32 font-mono"
+                        placeholder="0664"
+                        :aria-invalid="Boolean(form.errors.chmod_file)"
+                        data-test="chmod-file-input"
+                    />
+                </FormGroup>
+
+                <FormGroup
+                    v-if="form.set_permissions"
+                    label="chown Group"
+                    for="chown_group"
+                    help-text="Optional group name or numeric GID to assign to converted files. Leave empty to keep the default group."
+                    :error="form.errors.chown_group"
+                    is-advanced
+                >
+                    <Input
+                        id="chown_group"
+                        v-model="form.chown_group"
+                        class="w-48"
+                        placeholder="media"
+                        :aria-invalid="Boolean(form.errors.chown_group)"
+                        data-test="chown-group-input"
+                    />
                 </FormGroup>
             </FieldSet>
         </PageContentBody>

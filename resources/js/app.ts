@@ -1,5 +1,5 @@
 import { config as fontAwesomeConfig } from '@fortawesome/fontawesome-svg-core';
-import { createInertiaApp } from '@inertiajs/vue3';
+import { createInertiaApp, router } from '@inertiajs/vue3';
 import { initializeTheme } from '@/composables/useAppearance';
 import AppLayout from '@/layouts/AppLayout.vue';
 import AuthLayout from '@/layouts/AuthLayout.vue';
@@ -7,10 +7,34 @@ import { initializeFlashToast } from '@/lib/flashToast';
 
 fontAwesomeConfig.autoAddCss = false;
 
-const appName = 'Cdarr';
+let instanceName = 'Cdarr';
+let lastPageTitle = '';
+
+function formatDocumentTitle(title: string): string {
+    return title ? `${title} - ${instanceName}` : instanceName;
+}
+
+function syncInstanceName(name: unknown): void {
+    if (
+        typeof name === 'string' &&
+        name.trim() !== '' &&
+        name !== instanceName
+    ) {
+        instanceName = name;
+        document.title = formatDocumentTitle(lastPageTitle);
+    }
+}
+
+router.on('navigate', (event) => {
+    syncInstanceName(event.detail.page.props.instanceName);
+});
 
 void createInertiaApp({
-    title: (title) => (title ? `${title} - ${appName}` : appName),
+    title: (title) => {
+        lastPageTitle = title;
+
+        return formatDocumentTitle(title);
+    },
     layout: (name) => (name.startsWith('auth/') ? AuthLayout : AppLayout),
     withApp: (app) => {
         app.directive('focus', {
@@ -26,8 +50,5 @@ void createInertiaApp({
     },
 });
 
-// This will set light / dark mode on page load...
 initializeTheme();
-
-// This will listen for flash toast data from the server...
 initializeFlashToast();

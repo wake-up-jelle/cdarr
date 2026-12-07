@@ -8,6 +8,7 @@ withDefaults(
         for?: string;
         helpText?: string;
         error?: string;
+        isAdvanced?: boolean;
         size?: 'extraSmall' | 'small' | 'medium' | 'large';
     }>(),
     {
@@ -26,7 +27,11 @@ withDefaults(
             'max-w-[1200px]': size === 'large',
         }"
     >
-        <FormLabel :for="$props.for" :has-error="Boolean(error)">
+        <FormLabel
+            :for="$props.for"
+            :has-error="Boolean(error)"
+            :is-advanced="isAdvanced"
+        >
             {{ label }}
         </FormLabel>
 

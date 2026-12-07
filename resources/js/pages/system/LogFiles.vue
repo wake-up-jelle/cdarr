@@ -27,6 +27,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useDateFormat } from '@/composables/useDateFormat';
 import { edit as editGeneral } from '@/routes/settings/general';
 
 type LogFile = {
@@ -149,9 +150,7 @@ async function openViewer(filename: string): Promise<void> {
     }
 }
 
-function exactTime(iso: string): string {
-    return new Date(iso).toLocaleString();
-}
+const { formatDateCell, formatDateTime } = useDateFormat();
 </script>
 
 <template>
@@ -246,9 +245,9 @@ function exactTime(iso: string): string {
                         </td>
                         <td
                             class="px-3 py-2.5 whitespace-nowrap"
-                            :title="exactTime(file.lastModified)"
+                            :title="formatDateTime(file.lastModified)"
                         >
-                            {{ file.lastModifiedHuman }}
+                            {{ formatDateCell(file.lastModified) }}
                         </td>
                         <td class="px-3 py-2.5 text-right whitespace-nowrap">
                             <div class="inline-flex items-center gap-3">

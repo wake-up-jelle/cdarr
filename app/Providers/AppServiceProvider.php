@@ -17,7 +17,9 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->resolving('log', function (): void {
+            $this->configureLogging();
+        });
     }
 
     /**
@@ -26,13 +28,12 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
-        $this->configureLogging();
     }
 
     protected function configureLogging(): void
     {
         try {
-            LogLevel::current()->apply();
+            LogLevel::applyFromSettings();
         } catch (QueryException) {
         }
     }

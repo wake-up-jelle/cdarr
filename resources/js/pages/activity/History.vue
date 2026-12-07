@@ -30,6 +30,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { useDateFormat } from '@/composables/useDateFormat';
 import { history as historyRoute } from '@/routes/activity';
 
 type ConversionSource = {
@@ -203,42 +204,7 @@ function clock(seconds: number | null): string {
         .join(':');
 }
 
-function relativeTime(iso: string | null): string {
-    if (!iso) {
-        return '—';
-    }
-
-    const diffSeconds = Math.max(
-        0,
-        Math.round((Date.now() - new Date(iso).getTime()) / 1000),
-    );
-
-    if (diffSeconds < 60) {
-        return 'just now';
-    }
-
-    const diffMinutes = Math.floor(diffSeconds / 60);
-
-    if (diffMinutes < 60) {
-        return `${diffMinutes}m ago`;
-    }
-
-    const diffHours = Math.floor(diffMinutes / 60);
-
-    if (diffHours < 24) {
-        return `${diffHours}h ago`;
-    }
-
-    return `${Math.floor(diffHours / 24)}d ago`;
-}
-
-function exactTime(iso: string | null): string {
-    if (!iso) {
-        return '';
-    }
-
-    return new Date(iso).toLocaleString();
-}
+const { formatDateCell, formatDateTime } = useDateFormat();
 </script>
 
 <template>
@@ -410,9 +376,9 @@ function exactTime(iso: string | null): string {
                             </td>
                             <td
                                 class="px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground"
-                                :title="exactTime(conversion.finishedAt)"
+                                :title="formatDateTime(conversion.finishedAt)"
                             >
-                                {{ relativeTime(conversion.finishedAt) }}
+                                {{ formatDateCell(conversion.finishedAt) }}
                             </td>
                             <td
                                 class="px-3 py-2.5 text-right whitespace-nowrap"
@@ -547,9 +513,9 @@ function exactTime(iso: string | null): string {
                         </div>
                         <div
                             class="font-medium"
-                            :title="exactTime(inspecting.finishedAt)"
+                            :title="formatDateTime(inspecting.finishedAt)"
                         >
-                            {{ relativeTime(inspecting.finishedAt) }}
+                            {{ formatDateCell(inspecting.finishedAt) }}
                         </div>
                     </div>
                 </div>

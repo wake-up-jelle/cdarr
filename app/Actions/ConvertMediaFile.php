@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Data\ConversionProgress;
 use App\Data\FfmpegCommand;
 use App\Data\MediaInfo;
+use App\Data\MediaManagementSettings;
 use App\Data\PlaybackProfile;
 use App\Enums\ConversionStatus;
 use App\Exceptions\ConversionFailed;
@@ -61,11 +62,12 @@ final readonly class ConvertMediaFile
         ?Closure $onProgress = null,
         ?Closure $onPhase = null,
         ?Closure $onStart = null,
+        ?MediaManagementSettings $settings = null,
     ): ?string {
         $recycled = null;
 
-        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, $onPhase, $onStart, function () use ($command, $original, $useRecycleBin, &$recycled): void {
-            $recycled = $this->replaceOriginal->handle($original, $command->output, $useRecycleBin);
+        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, $onPhase, $onStart, function () use ($command, $original, $useRecycleBin, $settings, &$recycled): void {
+            $recycled = $this->replaceOriginal->handle($original, $command->output, $useRecycleBin, $settings);
         });
 
         return $recycled;

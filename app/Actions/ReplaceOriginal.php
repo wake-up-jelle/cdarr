@@ -2,8 +2,10 @@
 
 namespace App\Actions;
 
+use App\Data\MediaManagementSettings;
 use App\Exceptions\ReplaceFailed;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Throwable;
 
@@ -41,7 +43,7 @@ final readonly class ReplaceOriginal
         return $this->unusedPath($recycled);
     }
 
-    public function handle(string $original, string $converted, bool $useRecycleBin): ?string
+    public function handle(string $original, string $converted, bool $useRecycleBin, ?MediaManagementSettings $settings = null): ?string
     {
         $recycled = $this->recycleBinPathFor($original, $useRecycleBin);
         $replacement = self::replacementPathFor($original);
@@ -51,12 +53,16 @@ final readonly class ReplaceOriginal
             throw new ReplaceFailed($original, "{$converted} is on another mount than {$mountPoint}, so it can't be moved there in one step.");
         }
 
+        $originalMtime = File::lastModified($original);
+
         if ($recycled === null) {
             $this->move($converted, $replacement, $original);
 
             if ($replacement !== $original) {
                 File::delete($original);
             }
+
+            $this->applyPostReplaceAttributes($replacement, $originalMtime, $settings);
 
             return null;
         }
@@ -72,7 +78,42 @@ final readonly class ReplaceOriginal
             throw $exception;
         }
 
+        $this->applyPostReplaceAttributes($replacement, $originalMtime, $settings);
+
         return $recycled;
+    }
+
+    private function applyPostReplaceAttributes(string $path, int $originalMtime, ?MediaManagementSettings $settings): void
+    {
+        if ($settings === null) {
+            return;
+        }
+
+        if ($settings->preserveFileDate && ! @touch($path, $originalMtime)) {
+            Log::warning('Could not preserve original file modification time.', ['path' => $path]);
+        }
+
+        if (! $settings->setPermissions) {
+            return;
+        }
+
+        if (! @chmod($path, (int) octdec($settings->chmodFile))) {
+            Log::warning('Could not apply chmod permissions to converted file.', [
+                'path' => $path,
+                'mode' => $settings->chmodFile,
+            ]);
+        }
+
+        if ($settings->chownGroup !== null) {
+            $group = ctype_digit($settings->chownGroup) ? (int) $settings->chownGroup : $settings->chownGroup;
+
+            if (! @chgrp($path, $group)) {
+                Log::warning('Could not apply chown group to converted file.', [
+                    'path' => $path,
+                    'group' => $settings->chownGroup,
+                ]);
+            }
+        }
     }
 
     private function mountPointOf(string $path): string

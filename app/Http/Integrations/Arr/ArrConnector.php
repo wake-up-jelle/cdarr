@@ -2,6 +2,7 @@
 
 namespace App\Http\Integrations\Arr;
 
+use App\Enums\CertificateValidation;
 use Saloon\Http\Auth\HeaderAuthenticator;
 use Saloon\Http\Connector;
 use Saloon\Traits\Plugins\AcceptsJson;
@@ -31,5 +32,15 @@ class ArrConnector extends Connector
     protected function defaultAuth(): HeaderAuthenticator
     {
         return new HeaderAuthenticator($this->apiKey, 'X-Api-Key');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    protected function defaultConfig(): array
+    {
+        return [
+            'verify' => CertificateValidation::current()->shouldVerify($this->url),
+        ];
     }
 }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\ReplaceOriginal;
+use App\Data\MediaManagementSettings;
 use App\Exceptions\ReplaceFailed;
 use Illuminate\Support\Facades\Storage;
 
@@ -82,3 +83,26 @@ test('refuses when another file already has the converted name', function () {
 
     app(ReplaceOriginal::class)->recycleBinPathFor($this->original, useRecycleBin: true);
 })->throws(ReplaceFailed::class, 'Movie (2000).mp4 already exists.');
+
+test('preserves original file date and applies chmod permissions when configured', function () {
+    $originalTimestamp = now()->subMonths(6)->timestamp;
+    touch($this->original, $originalTimestamp);
+
+    $settings = new MediaManagementSettings(
+        recycleBin: false,
+        recycleBinCleanupDays: 7,
+        skipFreeSpaceCheck: false,
+        minimumFreeSpaceMb: 100,
+        preserveFileDate: true,
+        setPermissions: true,
+        chmodFile: '0640',
+    );
+
+    app(ReplaceOriginal::class)->handle($this->original, $this->converted, useRecycleBin: false, settings: $settings);
+
+    $replacement = Storage::path('data/media/movies/Movie (2000)/Movie (2000).mp4');
+    clearstatcache(true, $replacement);
+
+    expect(filemtime($replacement))->toBe($originalTimestamp)
+        ->and(fileperms($replacement) & 0o777)->toBe(0o640);
+});

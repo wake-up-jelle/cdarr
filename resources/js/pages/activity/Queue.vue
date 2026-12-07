@@ -27,6 +27,7 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import { useDateFormat } from '@/composables/useDateFormat';
 import { index as arrIndex } from '@/routes/settings/arr';
 
 type ConversionSource = {
@@ -171,34 +172,7 @@ function elapsedSeconds(startedAt: string | null): number | null {
     return Math.max(0, (now.value - new Date(startedAt).getTime()) / 1000);
 }
 
-function relativeTime(iso: string | null): string {
-    if (!iso) {
-        return '';
-    }
-
-    const diffSeconds = Math.max(
-        0,
-        Math.round((now.value - new Date(iso).getTime()) / 1000),
-    );
-
-    if (diffSeconds < 60) {
-        return 'just now';
-    }
-
-    const diffMinutes = Math.floor(diffSeconds / 60);
-
-    if (diffMinutes < 60) {
-        return `${diffMinutes}m ago`;
-    }
-
-    const diffHours = Math.floor(diffMinutes / 60);
-
-    if (diffHours < 24) {
-        return `${diffHours}h ago`;
-    }
-
-    return `${Math.floor(diffHours / 24)}d ago`;
-}
+const { formatDateCell, formatDateTime } = useDateFormat();
 
 function operationLabel(steps: string[]): string | null {
     if (steps.length === 0) {
@@ -602,8 +576,16 @@ function cancel(conversion: QueuedConversion): void {
                                 </td>
                                 <td
                                     class="px-3 py-2.5 text-xs whitespace-nowrap text-muted-foreground"
+                                    :title="
+                                        formatDateTime(conversion.createdAt)
+                                    "
                                 >
-                                    {{ relativeTime(conversion.createdAt) }}
+                                    {{
+                                        formatDateCell(
+                                            conversion.createdAt,
+                                            now,
+                                        )
+                                    }}
                                 </td>
                                 <td class="px-3 py-2.5 text-right">
                                     <button

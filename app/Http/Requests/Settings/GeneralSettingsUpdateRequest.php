@@ -3,10 +3,13 @@
 namespace App\Http\Requests\Settings;
 
 use App\Enums\AuthenticationRequired;
+use App\Enums\CertificateValidation;
 use App\Enums\LogLevel;
 use App\Models\User;
+use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
@@ -22,8 +25,37 @@ class GeneralSettingsUpdateRequest extends FormRequest
         $this->credentials = User::query()->first();
 
         return [
+            'instance_name' => ['sometimes', 'required', 'string', 'max:64'],
+            'application_url' => ['sometimes', 'nullable', 'url:http,https', 'max:255'],
             'authentication_required' => ['required', Rule::enum(AuthenticationRequired::class)],
+            'certificate_validation' => ['sometimes', 'required', Rule::enum(CertificateValidation::class)],
+            'trusted_networks' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:500',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (! is_string($value) || trim($value) === '' || trim($value) === '*') {
+                        return;
+                    }
+
+                    foreach (Str::of($value)->explode(',') as $rawEntry) {
+                        $entry = trim($rawEntry);
+
+                        if ($entry === '') {
+                            continue;
+                        }
+
+                        if (! $this->isValidIpOrCidr($entry)) {
+                            $fail("'{$entry}' is not a valid IP address or CIDR range.");
+
+                            return;
+                        }
+                    }
+                },
+            ],
             'log_level' => ['sometimes', 'required', Rule::enum(LogLevel::class)],
+            'log_retention_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
             'username' => [
                 Rule::excludeIf($this->usesExternalAuthentication()),
                 'required',
@@ -50,5 +82,37 @@ class GeneralSettingsUpdateRequest extends FormRequest
     public function credentials(): ?User
     {
         return $this->credentials;
+    }
+
+    private function isValidIpOrCidr(string $entry): bool
+    {
+        if (! Str::contains($entry, '/')) {
+            return filter_var($entry, FILTER_VALIDATE_IP) !== false;
+        }
+
+        $parts = Str::of($entry)->explode('/');
+
+        if ($parts->count() !== 2) {
+            return false;
+        }
+
+        $ip = $parts[0];
+        $prefix = $parts[1];
+
+        if (! ctype_digit($prefix)) {
+            return false;
+        }
+
+        $prefixInt = (int) $prefix;
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+            return $prefixInt >= 0 && $prefixInt <= 32;
+        }
+
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
+            return $prefixInt >= 0 && $prefixInt <= 128;
+        }
+
+        return false;
     }
 }

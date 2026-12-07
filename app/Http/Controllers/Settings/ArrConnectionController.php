@@ -9,6 +9,7 @@ use App\Actions\EnsureApiKey;
 use App\Actions\SetupArrWebhook;
 use App\Actions\TestArrConnection;
 use App\Data\ArrHealth;
+use App\Data\HostSettings;
 use App\Enums\ArrType;
 use App\Exceptions\ArrConnectionFailed;
 use App\Http\Controllers\Controller;
@@ -199,6 +200,12 @@ class ArrConnectionController extends Controller
 
     private function defaultCdarrUrl(Request $request, ?ArrConnection $connection = null): string
     {
+        $configuredUrl = HostSettings::current()->applicationUrl;
+
+        if ($configuredUrl !== null) {
+            return $configuredUrl;
+        }
+
         $isLocalBrowser = in_array($request->getHost(), ['localhost', '127.0.0.1'], true);
 
         if ($isLocalBrowser && $connection === null) {

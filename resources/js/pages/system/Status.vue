@@ -13,6 +13,7 @@ import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { useDateFormat } from '@/composables/useDateFormat';
 import { files as logFiles } from '@/routes/system/logs';
 
 type HealthCheck = {
@@ -49,6 +50,7 @@ const props = defineProps<{
 }>();
 
 const isRefreshing = ref(false);
+const { formatDateTime } = useDateFormat();
 
 function refresh(): void {
     if (isRefreshing.value) {
@@ -92,7 +94,7 @@ const aboutItems = computed(() =>
             title: 'Uptime',
             value: props.about.uptime,
             hint: props.about.startTime
-                ? `Started ${new Date(props.about.startTime).toLocaleString()}`
+                ? `Started ${formatDateTime(props.about.startTime)}`
                 : undefined,
         },
     ].filter((item) => item.value !== null),

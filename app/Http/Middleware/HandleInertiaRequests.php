@@ -3,6 +3,8 @@
 namespace App\Http\Middleware;
 
 use App\Actions\CheckSystemHealth;
+use App\Data\HostSettings;
+use App\Data\UiSettings;
 use App\Enums\ConversionStatus;
 use App\Models\Conversion;
 use Illuminate\Http\Request;
@@ -36,6 +38,8 @@ class HandleInertiaRequests extends Middleware
     {
         return [
             ...parent::share($request),
+            'instanceName' => fn (): string => HostSettings::current()->instanceName,
+            'uiSettings' => fn (): array => UiSettings::current()->toArray(),
             'canLogout' => fn (): bool => $request->user() !== null && ! (bool) $request->attributes->get('auth_bypassed', false),
             'queueCount' => fn (): int => $request->user() !== null
                 ? Conversion::query()->whereIn('status', ConversionStatus::active())->count()

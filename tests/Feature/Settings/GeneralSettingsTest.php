@@ -1,8 +1,13 @@
 <?php
 
 use App\Actions\EnsureApiKey;
+use App\Data\HostSettings;
 use App\Enums\AuthenticationRequired;
+use App\Enums\CertificateValidation;
 use App\Enums\LogLevel;
+use App\Http\Integrations\Arr\ArrConnector;
+use App\Http\Middleware\TrustConfiguredProxies;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -188,4 +193,98 @@ test('settings reject an invalid log level', function () {
         ->assertSessionHasErrors(['log_level']);
 
     expect(LogLevel::current())->toBe(LogLevel::Debug);
+});
+
+test('saves host settings, shares instance name, and uses application URL as default Cdarr URL', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->get(route('settings.general.edit'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('instanceName', 'Cdarr')
+            ->where('applicationUrl', '')
+            ->where('instanceName', 'Cdarr'),
+        );
+
+    $this->actingAs($user)
+        ->from(route('settings.general.edit'))
+        ->put(route('settings.general.update'), [
+            'instance_name' => 'Cdarr 4K',
+            'application_url' => 'https://cdarr.example.com/',
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'log_level' => 'debug',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('settings.general.edit'));
+
+    $host = HostSettings::current();
+
+    expect($host->instanceName)->toBe('Cdarr 4K')
+        ->and($host->applicationUrl)->toBe('https://cdarr.example.com');
+
+    $this->actingAs($user)
+        ->get(route('settings.arr.index', 'radarr'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('instanceName', 'Cdarr 4K')
+            ->where('defaultCdarrUrl', 'https://cdarr.example.com'),
+        );
+});
+
+test('rejects an invalid application URL or empty instance name', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'instance_name' => '',
+            'application_url' => 'not-a-url',
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+        ])
+        ->assertSessionHasErrors(['instance_name', 'application_url']);
+});
+
+test('saves certificate validation, trusted networks, and log retention days', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->from(route('settings.general.edit'))
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'certificate_validation' => 'disabled_for_local_addresses',
+            'trusted_networks' => '172.17.0.1, 10.0.0.0/8',
+            'log_retention_days' => 30,
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertRedirect(route('settings.general.edit'));
+
+    expect(CertificateValidation::current())->toBe(CertificateValidation::DisabledForLocalAddresses)
+        ->and(Setting::read(TrustConfiguredProxies::SETTING))->toBe('172.17.0.1, 10.0.0.0/8')
+        ->and(LogLevel::retentionDays())->toBe(30)
+        ->and(config('logging.channels.daily.max_files'))->toBe(30);
+
+    $localConnector = new ArrConnector('https://radarr:7878', 'key');
+    $remoteConnector = new ArrConnector('https://radarr.example.com', 'key');
+
+    expect($localConnector->config()->get('verify'))->toBeFalse()
+        ->and($remoteConnector->config()->get('verify'))->toBeTrue();
+});
+
+test('rejects invalid trusted networks and out-of-range log retention days', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'certificate_validation' => 'invalid',
+            'trusted_networks' => '172.17.0.1, not-a-cidr/99',
+            'log_retention_days' => 0,
+        ])
+        ->assertSessionHasErrors([
+            'certificate_validation',
+            'trusted_networks',
+            'log_retention_days',
+        ]);
 });

@@ -11,6 +11,7 @@ import { useClipboard } from '@vueuse/core';
 import { computed, ref } from 'vue';
 import GeneralController from '@/actions/App/Http/Controllers/Settings/GeneralController';
 import RegenerateApiKeyController from '@/actions/App/Http/Controllers/Settings/RegenerateApiKeyController';
+import AdvancedSettingsButton from '@/components/AdvancedSettingsButton.vue';
 import AuthenticationRequiredSelect from '@/components/AuthenticationRequiredSelect.vue';
 import FieldSet from '@/components/FieldSet.vue';
 import FormGroup from '@/components/FormGroup.vue';
@@ -27,36 +28,33 @@ import {
     SelectTrigger,
     SelectValue,
 } from '@/components/ui/select';
-import { useAppearance } from '@/composables/useAppearance';
-import type { Appearance, SelectOption } from '@/types';
+import { useAdvancedSettings } from '@/composables/useAdvancedSettings';
+import type { SelectOption } from '@/types';
 
 const props = defineProps<{
+    instanceName: string;
+    applicationUrl: string;
     authenticationRequired: string;
     authenticationRequiredOptions: SelectOption[];
     username: string | null;
     passwordRules: string;
     apiKey: string;
+    certificateValidation: string;
+    certificateValidationOptions: SelectOption[];
+    trustedNetworks: string;
     logLevel: string;
     logLevelOptions: SelectOption[];
+    logRetentionDays: number;
 }>();
 
 const authenticationRequired = ref(props.authenticationRequired);
+const certificateValidation = ref(props.certificateValidation);
 const logLevel = ref(props.logLevel);
 const regeneratingApiKey = ref(false);
+const applicationUrlPlaceholder = 'https://cdarr.example.com';
 
 const { copy, copied } = useClipboard({ legacy: true });
-const { appearance, updateAppearance } = useAppearance();
-
-const themeOptions: { value: Appearance; label: string }[] = [
-    { value: 'system', label: 'Auto' },
-    { value: 'light', label: 'Light' },
-    { value: 'dark', label: 'Dark' },
-];
-
-const selectedTheme = computed<Appearance>({
-    get: () => appearance.value,
-    set: (value) => updateAppearance(value),
-});
+const { showAdvancedSettings } = useAdvancedSettings();
 
 const usesCredentials = computed(
     () => authenticationRequired.value !== 'external',
@@ -92,7 +90,7 @@ function regenerateApiKey(): void {
 </script>
 
 <template>
-    <Head title="General settings" />
+    <Head title="General Settings" />
 
     <Form
         v-bind="GeneralController.update.form()"
@@ -104,6 +102,7 @@ function regenerateApiKey(): void {
         v-slot="{ errors, processing, isDirty }"
     >
         <PageToolbar>
+            <AdvancedSettingsButton />
             <PageToolbarButton
                 type="submit"
                 :label="isDirty ? 'Save Changes' : 'No Changes'"
@@ -115,6 +114,45 @@ function regenerateApiKey(): void {
         </PageToolbar>
 
         <PageContentBody>
+            <div v-show="showAdvancedSettings">
+                <FieldSet legend="Host">
+                    <FormGroup
+                        label="Instance Name"
+                        for="instance_name"
+                        help-text="Shown in the browser tab title to help tell multiple Cdarr instances apart."
+                        :error="errors.instance_name"
+                        is-advanced
+                    >
+                        <Input
+                            id="instance_name"
+                            name="instance_name"
+                            :default-value="instanceName"
+                            required
+                            :aria-invalid="Boolean(errors.instance_name)"
+                            data-test="instance-name-input"
+                        />
+                    </FormGroup>
+
+                    <FormGroup
+                        label="Application URL"
+                        for="application_url"
+                        help-text="Optional URL used to reach Cdarr (e.g. from Sonarr or Radarr). Prefilled as the default Cdarr URL when adding connections."
+                        :error="errors.application_url"
+                        is-advanced
+                    >
+                        <Input
+                            id="application_url"
+                            name="application_url"
+                            type="url"
+                            :default-value="applicationUrl"
+                            :placeholder="applicationUrlPlaceholder"
+                            :aria-invalid="Boolean(errors.application_url)"
+                            data-test="application-url-input"
+                        />
+                    </FormGroup>
+                </FieldSet>
+            </div>
+
             <FieldSet legend="Security">
                 <FormGroup
                     label="Authentication Required"
@@ -223,6 +261,57 @@ function regenerateApiKey(): void {
                         </Button>
                     </div>
                 </FormGroup>
+
+                <div v-show="showAdvancedSettings">
+                    <FormGroup
+                        label="Certificate Validation"
+                        for="certificate_validation"
+                        help-text="Change how strict HTTPS certificate validation is when connecting to Sonarr and Radarr."
+                        :error="errors.certificate_validation"
+                        is-advanced
+                    >
+                        <Select
+                            v-model="certificateValidation"
+                            name="certificate_validation"
+                        >
+                            <SelectTrigger
+                                id="certificate_validation"
+                                :aria-invalid="
+                                    Boolean(errors.certificate_validation)
+                                "
+                                data-test="certificate-validation-select"
+                            >
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem
+                                    v-for="option in certificateValidationOptions"
+                                    :key="option.value"
+                                    :value="option.value"
+                                >
+                                    {{ option.label }}
+                                </SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </FormGroup>
+
+                    <FormGroup
+                        label="Trusted Networks"
+                        for="trusted_networks"
+                        help-text="Comma-separated list of reverse proxy IP addresses or CIDR ranges (e.g. 172.17.0.1, 10.0.0.0/8) whose X-Forwarded headers Cdarr should trust."
+                        :error="errors.trusted_networks"
+                        is-advanced
+                    >
+                        <Input
+                            id="trusted_networks"
+                            name="trusted_networks"
+                            :default-value="trustedNetworks"
+                            placeholder="172.17.0.1, 10.0.0.0/8"
+                            :aria-invalid="Boolean(errors.trusted_networks)"
+                            data-test="trusted-networks-input"
+                        />
+                    </FormGroup>
+                </div>
             </FieldSet>
 
             <FieldSet legend="Logging">
@@ -251,29 +340,35 @@ function regenerateApiKey(): void {
                         </SelectContent>
                     </Select>
                 </FormGroup>
-            </FieldSet>
 
-            <FieldSet legend="Style">
-                <FormGroup
-                    label="Theme"
-                    for="theme"
-                    help-text="Saved in this browser. Auto follows your system appearance."
-                >
-                    <Select v-model="selectedTheme">
-                        <SelectTrigger id="theme" data-test="theme-select">
-                            <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                            <SelectItem
-                                v-for="option in themeOptions"
-                                :key="option.value"
-                                :value="option.value"
+                <div v-show="showAdvancedSettings">
+                    <FormGroup
+                        label="Log Retention"
+                        for="log_retention_days"
+                        help-text="Number of daily log files kept in /config/log before older files are rotated out."
+                        :error="errors.log_retention_days"
+                        is-advanced
+                    >
+                        <div class="flex items-center gap-2">
+                            <Input
+                                id="log_retention_days"
+                                name="log_retention_days"
+                                type="number"
+                                min="1"
+                                max="365"
+                                :default-value="logRetentionDays"
+                                class="w-32"
+                                :aria-invalid="
+                                    Boolean(errors.log_retention_days)
+                                "
+                                data-test="log-retention-days-input"
+                            />
+                            <span class="text-sm text-muted-foreground"
+                                >days</span
                             >
-                                {{ option.label }}
-                            </SelectItem>
-                        </SelectContent>
-                    </Select>
-                </FormGroup>
+                        </div>
+                    </FormGroup>
+                </div>
             </FieldSet>
         </PageContentBody>
     </Form>

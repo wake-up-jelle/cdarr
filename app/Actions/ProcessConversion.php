@@ -103,6 +103,7 @@ final readonly class ProcessConversion
                     $conversion->update(['status' => $phase]);
                 },
                 onStart: $onStart,
+                settings: $mediaManagement,
             );
 
             $conversion->finish(ConversionStatus::Done, attributes: [
