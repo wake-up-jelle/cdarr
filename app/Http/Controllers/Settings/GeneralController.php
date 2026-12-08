@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Settings;
 
 use App\Actions\EnsureApiKey;
+use App\Data\BackupSettings;
 use App\Data\HostSettings;
 use App\Enums\AuthenticationRequired;
 use App\Enums\CertificateValidation;
@@ -36,6 +37,7 @@ class GeneralController extends Controller
             'logLevel' => LogLevel::current()->value,
             'logLevelOptions' => LogLevel::options(),
             'logRetentionDays' => LogLevel::retentionDays(),
+            ...BackupSettings::current()->toArray(),
         ]);
     }
 
@@ -72,6 +74,19 @@ class GeneralController extends Controller
 
             if ($request->has('log_retention_days')) {
                 LogLevel::saveRetentionDays($request->integer('log_retention_days'));
+            }
+
+            if ($request->hasAny(['backup_interval_days', 'backup_retention_days'])) {
+                $currentBackup = BackupSettings::current();
+
+                new BackupSettings(
+                    intervalDays: $request->has('backup_interval_days')
+                        ? $request->integer('backup_interval_days')
+                        : $currentBackup->intervalDays,
+                    retentionDays: $request->has('backup_retention_days')
+                        ? $request->integer('backup_retention_days')
+                        : $currentBackup->retentionDays,
+                )->save();
             }
 
             if ($request->usesExternalAuthentication()) {

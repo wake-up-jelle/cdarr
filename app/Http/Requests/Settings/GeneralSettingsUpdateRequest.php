@@ -56,6 +56,8 @@ class GeneralSettingsUpdateRequest extends FormRequest
             ],
             'log_level' => ['sometimes', 'required', Rule::enum(LogLevel::class)],
             'log_retention_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
+            'backup_interval_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:7'],
+            'backup_retention_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:90'],
             'username' => [
                 Rule::excludeIf($this->usesExternalAuthentication()),
                 'required',

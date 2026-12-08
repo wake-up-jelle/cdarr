@@ -45,6 +45,8 @@ const props = defineProps<{
     logLevel: string;
     logLevelOptions: SelectOption[];
     logRetentionDays: number;
+    backupIntervalDays: number;
+    backupRetentionDays: number;
 }>();
 
 const authenticationRequired = ref(props.authenticationRequired);
@@ -370,6 +372,64 @@ function regenerateApiKey(): void {
                     </FormGroup>
                 </div>
             </FieldSet>
+
+            <div v-show="showAdvancedSettings">
+                <FieldSet legend="Backups">
+                    <FormGroup
+                        label="Interval"
+                        for="backup_interval_days"
+                        help-text="How often Cdarr creates an automatic backup in /config/backups/scheduled."
+                        :error="errors.backup_interval_days"
+                        is-advanced
+                    >
+                        <div class="flex items-center gap-2">
+                            <Input
+                                id="backup_interval_days"
+                                name="backup_interval_days"
+                                type="number"
+                                min="1"
+                                max="7"
+                                :default-value="backupIntervalDays"
+                                class="w-32"
+                                :aria-invalid="
+                                    Boolean(errors.backup_interval_days)
+                                "
+                                data-test="backup-interval-days-input"
+                            />
+                            <span class="text-sm text-muted-foreground"
+                                >days</span
+                            >
+                        </div>
+                    </FormGroup>
+
+                    <FormGroup
+                        label="Retention"
+                        for="backup_retention_days"
+                        help-text="Scheduled backups older than this are deleted automatically. Manual backups are kept until you delete them."
+                        :error="errors.backup_retention_days"
+                        is-advanced
+                    >
+                        <div class="flex items-center gap-2">
+                            <Input
+                                id="backup_retention_days"
+                                name="backup_retention_days"
+                                type="number"
+                                min="1"
+                                max="90"
+                                :default-value="backupRetentionDays"
+                                class="w-32"
+                                :aria-invalid="
+                                    Boolean(errors.backup_retention_days)
+                                "
+                                data-test="backup-retention-days-input"
+                            />
+                            <span class="text-sm text-muted-foreground"
+                                >days</span
+                            >
+                        </div>
+                    </FormGroup>
+                </FieldSet>
+            </div>
         </PageContentBody>
     </Form>
 </template>

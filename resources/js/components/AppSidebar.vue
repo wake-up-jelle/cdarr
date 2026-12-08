@@ -9,7 +9,7 @@ import { index as arrIndex } from '@/routes/settings/arr';
 import { edit as editGeneral } from '@/routes/settings/general';
 import { edit as editMediaManagement } from '@/routes/settings/media-management';
 import { edit as editUi } from '@/routes/settings/ui';
-import { events, status, tasks, updates } from '@/routes/system';
+import { backup, events, status, tasks, updates } from '@/routes/system';
 import { files as logFiles } from '@/routes/system/logs';
 import type { NavItem } from '@/types';
 
@@ -69,6 +69,10 @@ const items = computed<NavItem[]>(() => [
             {
                 title: 'Tasks',
                 href: tasks(),
+            },
+            {
+                title: 'Backup',
+                href: backup(),
             },
             {
                 title: 'Updates',

@@ -159,7 +159,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 **Goal:** everything around the core that Sonarr/Radarr users expect.
 
 - [ ] Settings → Connect: notifications (Discord, Telegram, ntfy, Gotify, Pushover, Apprise, email, webhook).
-- [ ] System → Backup: scheduled and manual backups, download and restore.
+- [x] System → Backup: scheduled and manual backups, download and restore.
 - [x] System → Updates: changelog.
 - [ ] Settings → General: host (URL base for reverse proxies, instance name), proxy, certificate validation.
 - [ ] OIDC login.

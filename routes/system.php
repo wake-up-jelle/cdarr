@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\System\BackupController;
 use App\Http\Controllers\System\EventsController;
 use App\Http\Controllers\System\LogFilesController;
 use App\Http\Controllers\System\StatusController;
@@ -14,6 +15,13 @@ Route::middleware(RequireAuthentication::class)->group(function () {
 
     Route::get('system/tasks', [TasksController::class, 'index'])->name('system.tasks');
     Route::post('system/tasks/{task}/run', [TasksController::class, 'run'])->name('system.tasks.run');
+
+    Route::get('system/backup', [BackupController::class, 'index'])->name('system.backup');
+    Route::post('system/backup', [BackupController::class, 'store'])->name('system.backup.store');
+    Route::post('system/backup/restore', [BackupController::class, 'restoreUpload'])->name('system.backup.restore-upload');
+    Route::get('system/backup/{type}/{filename}', [BackupController::class, 'download'])->name('system.backup.download');
+    Route::delete('system/backup/{type}/{filename}', [BackupController::class, 'destroy'])->name('system.backup.destroy');
+    Route::post('system/backup/{type}/{filename}/restore', [BackupController::class, 'restore'])->name('system.backup.restore');
 
     Route::get('system/updates', [UpdatesController::class, 'index'])->name('system.updates');
     Route::post('system/updates/check', [UpdatesController::class, 'check'])->name('system.updates.check');
