@@ -3,6 +3,7 @@ import {
     faArrowsRotate,
     faBug,
     faCircleInfo,
+    faSliders,
     faTrashCan,
     faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons';
@@ -13,6 +14,7 @@ import EventsController from '@/actions/App/Http/Controllers/System/EventsContro
 import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
+import TableOptionsModal from '@/components/TableOptionsModal.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +25,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useDateFormat } from '@/composables/useDateFormat';
+import { useTablePageSize } from '@/composables/useTablePageSize';
 import { events as eventsRoute } from '@/routes/system';
 
 type SystemEventItem = {
@@ -49,6 +52,7 @@ type PaginatedEvents = {
 
 const props = defineProps<{
     levelFilter: string | null;
+    pageSize: number;
     events: PaginatedEvents;
 }>();
 
@@ -61,6 +65,7 @@ const filters = [
 
 const isRefreshing = ref(false);
 const isClearing = ref(false);
+const isOptionsOpen = ref(false);
 const inspecting = ref<SystemEventItem | null>(null);
 
 const { formatDateCell, formatDateTime } = useDateFormat();
@@ -108,9 +113,19 @@ function clearEvents(): void {
     });
 }
 
+const { applyPageSize, buildQuery } = useTablePageSize(
+    'events',
+    50,
+    () => props.pageSize,
+    (query) => eventsRoute.url({ query }),
+    () => ({ level: props.levelFilter }),
+);
+
 function setFilter(level: string | null): void {
+    const query = buildQuery({ level });
+
     router.get(
-        eventsRoute.url(level ? { query: { level } } : undefined),
+        eventsRoute.url(Object.keys(query).length > 0 ? { query } : undefined),
         {},
         { preserveScroll: true },
     );
@@ -161,6 +176,12 @@ function formatContext(context: Record<string, unknown>): string {
             :is-disabled="events.total === 0"
             data-test="clear-events"
             @click="clearEvents"
+        />
+        <PageToolbarButton
+            label="Options"
+            :icon="faSliders"
+            data-test="events-options"
+            @click="isOptionsOpen = true"
         />
     </PageToolbar>
 
@@ -340,4 +361,10 @@ function formatContext(context: Record<string, unknown>): string {
             </div>
         </DialogContent>
     </Dialog>
+
+    <TableOptionsModal
+        v-model:open="isOptionsOpen"
+        :page-size="pageSize"
+        @save="applyPageSize"
+    />
 </template>

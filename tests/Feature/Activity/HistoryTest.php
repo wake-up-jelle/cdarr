@@ -79,6 +79,37 @@ test('filters history by finished status and ignores invalid filters', function 
         );
 });
 
+test('respects perPage query parameter and clamps out-of-range values', function () {
+    Conversion::factory()->count(12)->create([
+        'status' => ConversionStatus::Done,
+        'finished_at' => now(),
+    ]);
+
+    $this->get(route('activity.history', ['perPage' => 10]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 10)
+            ->has('conversions.data', 10),
+        );
+
+    $this->get(route('activity.history', ['perPage' => 1]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 5)
+            ->has('conversions.data', 5),
+        );
+
+    $this->get(route('activity.history', ['perPage' => 999]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 250)
+            ->has('conversions.data', 12),
+        );
+
+    $this->get(route('activity.history', ['perPage' => 'bogus']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 25)
+            ->has('conversions.data', 12),
+        );
+});
+
 test('retries a failed conversion by queueing a fresh conversion with the same arr metadata', function () {
     Storage::fake();
     Storage::put('movie.mkv', 'video');

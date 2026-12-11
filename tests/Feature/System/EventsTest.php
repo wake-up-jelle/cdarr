@@ -44,3 +44,31 @@ test('prunes old events by age and row limit', function () {
         ])
         ->and(SystemEvent::query()->whereKey($expired->id)->exists())->toBeFalse();
 });
+
+test('respects perPage query parameter and clamps out-of-range values', function () {
+    SystemEvent::factory()->count(12)->create();
+
+    $this->get(route('system.events', ['perPage' => 10]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 10)
+            ->has('events.data', 10),
+        );
+
+    $this->get(route('system.events', ['perPage' => 1]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 5)
+            ->has('events.data', 5),
+        );
+
+    $this->get(route('system.events', ['perPage' => 999]))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 250)
+            ->has('events.data', 12),
+        );
+
+    $this->get(route('system.events', ['perPage' => 'bogus']))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('pageSize', 50)
+            ->has('events.data', 12),
+        );
+});

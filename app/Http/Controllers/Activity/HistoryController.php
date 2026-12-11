@@ -16,6 +16,12 @@ use Inertia\Response;
 
 class HistoryController extends Controller
 {
+    private const int DEFAULT_PAGE_SIZE = 25;
+
+    private const int MIN_PAGE_SIZE = 5;
+
+    private const int MAX_PAGE_SIZE = 250;
+
     public function index(Request $request): Response
     {
         $statusFilter = ConversionStatus::tryFrom($request->string('status')->toString());
@@ -25,17 +31,19 @@ class HistoryController extends Controller
         }
 
         $statuses = $statusFilter !== null ? [$statusFilter] : ConversionStatus::finished();
+        $pageSize = $this->resolvePageSize($request);
 
         $paginator = Conversion::query()
             ->with('arrConnection.pathMappings')
             ->whereIn('status', $statuses)
             ->orderByDesc('finished_at')
             ->orderByDesc('id')
-            ->paginate(25)
+            ->paginate($pageSize)
             ->withQueryString();
 
         return Inertia::render('activity/History', [
             'statusFilter' => $statusFilter?->value,
+            'pageSize' => $pageSize,
             'conversions' => [
                 'data' => $paginator->getCollection()->map(fn (Conversion $conversion): array => [
                     'id' => $conversion->id,
@@ -117,5 +125,16 @@ class HistoryController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Restored original :file.', ['file' => $conversion->fileName()])]);
 
         return back();
+    }
+
+    private function resolvePageSize(Request $request): int
+    {
+        $raw = $request->query('perPage');
+
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_PAGE_SIZE;
+        }
+
+        return max(self::MIN_PAGE_SIZE, min(self::MAX_PAGE_SIZE, (int) $raw));
     }
 }

@@ -8,6 +8,7 @@ import FormGroup from '@/components/FormGroup.vue';
 import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
+import PendingChangesModal from '@/components/PendingChangesModal.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
     Select,
@@ -17,6 +18,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useAppearance } from '@/composables/useAppearance';
+import { usePendingChanges } from '@/composables/usePendingChanges';
 import type { Appearance, SelectOption } from '@/types';
 
 const props = defineProps<{
@@ -37,6 +39,11 @@ const form = useForm({
 });
 
 const { appearance, updateAppearance } = useAppearance();
+const {
+    isModalOpen: isPendingChangesOpen,
+    stay: stayOnPage,
+    discardAndLeave,
+} = usePendingChanges(() => form.isDirty);
 
 const themeOptions: { value: Appearance; label: string }[] = [
     { value: 'system', label: 'Auto' },
@@ -194,5 +201,11 @@ function submit(): void {
                 </FormGroup>
             </FieldSet>
         </PageContentBody>
+
+        <PendingChangesModal
+            v-model:open="isPendingChangesOpen"
+            @stay="stayOnPage"
+            @discard="discardAndLeave"
+        />
     </form>
 </template>

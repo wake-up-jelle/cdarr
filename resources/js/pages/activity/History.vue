@@ -10,6 +10,7 @@ import {
     faForwardStep,
     faRotateLeft,
     faRotateRight,
+    faSliders,
     faTv,
 } from '@fortawesome/free-solid-svg-icons';
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome';
@@ -19,6 +20,7 @@ import HistoryController from '@/actions/App/Http/Controllers/Activity/HistoryCo
 import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
+import TableOptionsModal from '@/components/TableOptionsModal.vue';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -31,6 +33,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useDateFormat } from '@/composables/useDateFormat';
+import { useTablePageSize } from '@/composables/useTablePageSize';
 import { history as historyRoute } from '@/routes/activity';
 
 type ConversionSource = {
@@ -80,6 +83,7 @@ type PaginatedConversions = {
 
 const props = defineProps<{
     statusFilter: string | null;
+    pageSize: number;
     conversions: PaginatedConversions;
 }>();
 
@@ -92,6 +96,7 @@ const filters = [
 ] as const;
 
 const isRefreshing = ref(false);
+const isOptionsOpen = ref(false);
 const retryingIds = ref<number[]>([]);
 const restoringIds = ref<number[]>([]);
 const inspecting = ref<HistoryConversion | null>(null);
@@ -128,9 +133,19 @@ function refresh(): void {
     });
 }
 
+const { applyPageSize, buildQuery } = useTablePageSize(
+    'history',
+    25,
+    () => props.pageSize,
+    (query) => historyRoute.url({ query }),
+    () => ({ status: props.statusFilter }),
+);
+
 function setFilter(status: string | null): void {
+    const query = buildQuery({ status });
+
     router.get(
-        historyRoute.url(status ? { query: { status } } : undefined),
+        historyRoute.url(Object.keys(query).length > 0 ? { query } : undefined),
         {},
         { preserveScroll: true },
     );
@@ -216,6 +231,12 @@ const { formatDateCell, formatDateTime } = useDateFormat();
             :icon="faArrowsRotate"
             :is-spinning="isRefreshing"
             @click="refresh"
+        />
+        <PageToolbarButton
+            label="Options"
+            :icon="faSliders"
+            data-test="history-options"
+            @click="isOptionsOpen = true"
         />
 
         <template #right>
@@ -665,4 +686,10 @@ const { formatDateCell, formatDateTime } = useDateFormat();
             </DialogFooter>
         </DialogContent>
     </Dialog>
+
+    <TableOptionsModal
+        v-model:open="isOptionsOpen"
+        :page-size="pageSize"
+        @save="applyPageSize"
+    />
 </template>

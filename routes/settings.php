@@ -5,6 +5,7 @@ use App\Http\Controllers\Settings\ArrPathMappingController;
 use App\Http\Controllers\Settings\GeneralController;
 use App\Http\Controllers\Settings\MediaManagementController;
 use App\Http\Controllers\Settings\RegenerateApiKeyController;
+use App\Http\Controllers\Settings\SettingsIndexController;
 use App\Http\Controllers\Settings\SetupArrWebhookController;
 use App\Http\Controllers\Settings\TestArrConnectionController;
 use App\Http\Controllers\Settings\UiSettingsController;
@@ -12,7 +13,7 @@ use App\Http\Middleware\RequireAuthentication;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(RequireAuthentication::class)->group(function () {
-    Route::redirect('settings', '/settings/general')->name('settings');
+    Route::get('settings', SettingsIndexController::class)->name('settings');
 
     Route::get('settings/mediamanagement', [MediaManagementController::class, 'edit'])->name('settings.media-management.edit');
     Route::put('settings/mediamanagement', [MediaManagementController::class, 'update'])

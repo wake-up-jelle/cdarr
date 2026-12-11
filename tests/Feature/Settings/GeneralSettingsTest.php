@@ -10,6 +10,13 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 
+test('settings overview page renders all settings sections', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('settings'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page->component('settings/Index'));
+});
+
 test('regenerates the API key to a new 32-character hex key', function () {
     $user = User::factory()->create();
     $before = '';

@@ -12,6 +12,12 @@ use Inertia\Response;
 
 class EventsController extends Controller
 {
+    private const int DEFAULT_PAGE_SIZE = 50;
+
+    private const int MIN_PAGE_SIZE = 5;
+
+    private const int MAX_PAGE_SIZE = 250;
+
     public function index(Request $request): Response
     {
         $levelFilter = SystemEventLevel::tryFrom($request->string('level')->toString());
@@ -24,10 +30,12 @@ class EventsController extends Controller
             $query->where('level', $levelFilter);
         }
 
-        $paginator = $query->paginate(50)->withQueryString();
+        $pageSize = $this->resolvePageSize($request);
+        $paginator = $query->paginate($pageSize)->withQueryString();
 
         return Inertia::render('system/Events', [
             'levelFilter' => $levelFilter?->value,
+            'pageSize' => $pageSize,
             'events' => [
                 'data' => $paginator->getCollection()->map(fn (SystemEvent $event): array => [
                     'id' => $event->id,
@@ -57,5 +65,16 @@ class EventsController extends Controller
         Inertia::flash('toast', ['type' => 'success', 'message' => __('Events cleared.')]);
 
         return back();
+    }
+
+    private function resolvePageSize(Request $request): int
+    {
+        $raw = $request->query('perPage');
+
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_PAGE_SIZE;
+        }
+
+        return max(self::MIN_PAGE_SIZE, min(self::MAX_PAGE_SIZE, (int) $raw));
     }
 }

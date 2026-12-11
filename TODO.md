@@ -158,17 +158,18 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 **Goal:** everything around the core that Sonarr/Radarr users expect.
 
-- [ ] Settings → Connect: notifications (Discord, Telegram, ntfy, Gotify, Pushover, Apprise, email, webhook).
+- [ ] Settings → Connect: notifications (Discord, Telegram, ntfy, Gotify, Pushover, Apprise, email, webhook) and media-server refreshes.
 - [x] System → Backup: scheduled and manual backups, download and restore.
 - [x] System → Updates: changelog.
 - [x] Settings → General: instance name, application URL, proxy (HTTP/SOCKS4/SOCKS5 with bypass rules), certificate validation, trusted networks.
+- [x] Settings UX polish: Settings overview page, Unsaved Changes modal, and Table Options page size chooser.
 - [ ] Settings → General: URL base for subfolder reverse proxies.
 - [ ] OIDC login.
 - [x] Settings → UI: theme, date and time formats.
 - [ ] Settings → UI: colour-impaired mode.
 - [ ] Settings → Tags.
 - [ ] Header user menu: Keyboard Shortcuts modal (Restart/Shutdown skipped for Docker).
-- [ ] Public API with docs, for Homepage, Organizr and scripts.
+- [ ] Public API (`/api/v1/system/status`, `/health`, `/queue`, `/history`) with docs, for Homepage, Homarr, Organizr, Uptime Kuma and scripts.
 - [ ] Live updates without polling.
 - [ ] Translations.
 

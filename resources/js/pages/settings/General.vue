@@ -19,6 +19,7 @@ import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
 import PasswordInput from '@/components/PasswordInput.vue';
+import PendingChangesModal from '@/components/PendingChangesModal.vue';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -30,6 +31,7 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { useAdvancedSettings } from '@/composables/useAdvancedSettings';
+import { usePendingChanges } from '@/composables/usePendingChanges';
 import type { SelectOption } from '@/types';
 
 const props = defineProps<{
@@ -87,6 +89,11 @@ const applicationUrlPlaceholder = 'https://cdarr.example.com';
 
 const { copy, copied } = useClipboard({ legacy: true });
 const { showAdvancedSettings } = useAdvancedSettings();
+const {
+    isModalOpen: isPendingChangesOpen,
+    stay: stayOnPage,
+    discardAndLeave,
+} = usePendingChanges(() => form.isDirty);
 
 const usesCredentials = computed(
     () => form.authentication_required !== 'external',
@@ -599,5 +606,11 @@ function regenerateApiKey(): void {
                 </FieldSet>
             </div>
         </PageContentBody>
+
+        <PendingChangesModal
+            v-model:open="isPendingChangesOpen"
+            @stay="stayOnPage"
+            @discard="discardAndLeave"
+        />
     </form>
 </template>

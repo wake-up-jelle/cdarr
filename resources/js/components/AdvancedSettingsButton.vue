@@ -14,7 +14,7 @@ const { showAdvancedSettings, toggleAdvancedSettings } = useAdvancedSettings();
 <template>
     <button
         type="button"
-        class="group relative flex w-min min-w-15 flex-col items-center pt-2 text-center hover:text-brand"
+        class="group relative flex w-min min-w-15 flex-col items-center pt-2.5 text-center hover:text-brand"
         :title="
             showAdvancedSettings
                 ? 'Shown, click to hide'
@@ -41,7 +41,9 @@ const { showAdvancedSettings, toggleAdvancedSettings } = useAdvancedSettings();
                 />
             </span>
         </span>
-        <span class="flex h-6 items-center overflow-hidden">
+        <span
+            class="mt-0.5 flex h-6 items-center justify-center overflow-hidden"
+        >
             <span
                 class="px-[3px] text-[11px] leading-[12px] text-toolbar-foreground group-hover:text-brand"
             >

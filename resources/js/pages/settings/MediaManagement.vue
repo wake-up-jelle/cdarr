@@ -8,9 +8,11 @@ import FormGroup from '@/components/FormGroup.vue';
 import PageContentBody from '@/components/PageContentBody.vue';
 import PageToolbar from '@/components/PageToolbar.vue';
 import PageToolbarButton from '@/components/PageToolbarButton.vue';
+import PendingChangesModal from '@/components/PendingChangesModal.vue';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { useAdvancedSettings } from '@/composables/useAdvancedSettings';
+import { usePendingChanges } from '@/composables/usePendingChanges';
 
 const props = defineProps<{
     recycleBin: boolean;
@@ -35,6 +37,11 @@ const form = useForm({
 });
 
 const { showAdvancedSettings } = useAdvancedSettings();
+const {
+    isModalOpen: isPendingChangesOpen,
+    stay: stayOnPage,
+    discardAndLeave,
+} = usePendingChanges(() => form.isDirty);
 
 function submit(): void {
     form.put(MediaManagementController.update.url(), {
@@ -218,5 +225,11 @@ function submit(): void {
                 </FormGroup>
             </FieldSet>
         </PageContentBody>
+
+        <PendingChangesModal
+            v-model:open="isPendingChangesOpen"
+            @stay="stayOnPage"
+            @discard="discardAndLeave"
+        />
     </form>
 </template>
