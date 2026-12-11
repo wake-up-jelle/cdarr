@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\File;
  * @property array<int, string>|null $steps
  * @property array<int, array{area: string, label: string, passed: bool, detail: string}>|null $checks
  * @property string|null $command
+ * @property string|null $ffmpeg_output
  * @property float|null $duration
  * @property float|null $seconds_done
  * @property float|null $speed
@@ -34,7 +35,7 @@ use Illuminate\Support\Facades\File;
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  */
-#[Fillable(['arr_connection_id', 'arr_entity_id', 'path', 'arr_path', 'status', 'steps', 'checks', 'command', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
+#[Fillable(['arr_connection_id', 'arr_entity_id', 'path', 'arr_path', 'status', 'steps', 'checks', 'command', 'ffmpeg_output', 'duration', 'seconds_done', 'speed', 'cancel_requested', 'output_path', 'recycled_path', 'error', 'started_at', 'finished_at'])]
 class Conversion extends Model
 {
     /** @use HasFactory<ConversionFactory> */

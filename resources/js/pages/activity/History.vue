@@ -63,6 +63,7 @@ type HistoryConversion = {
     steps: string[];
     checks: CompatibilityCheck[];
     command: string | null;
+    ffmpegOutput: string | null;
     error: string | null;
     startedAt: string | null;
     finishedAt: string | null;
@@ -658,6 +659,22 @@ const { formatDateCell, formatDateTime } = useDateFormat();
                     <pre
                         class="mt-2 overflow-x-auto rounded-[4px] bg-muted p-3 font-mono text-xs break-all whitespace-pre-wrap"
                         >{{ inspecting.command }}</pre>
+                </details>
+
+                <details
+                    v-if="inspecting.ffmpegOutput"
+                    :open="inspecting.status === 'failed'"
+                    class="text-xs"
+                    data-test="ffmpeg-output"
+                >
+                    <summary
+                        class="cursor-pointer font-medium text-muted-foreground hover:text-foreground"
+                    >
+                        ffmpeg output
+                    </summary>
+                    <pre
+                        class="mt-2 max-h-64 overflow-auto rounded-[4px] bg-muted p-3 font-mono text-xs break-words whitespace-pre-wrap"
+                        >{{ inspecting.ffmpegOutput }}</pre>
                 </details>
             </div>
 

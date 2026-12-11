@@ -35,7 +35,7 @@ final readonly class ConvertMediaFile
      */
     public function handle(MediaInfo $source, PlaybackProfile $profile, FfmpegCommand $command, string $output, ?Closure $onProgress = null): void
     {
-        $this->convertAndPlace($source, $profile, $command, $output, $onProgress, null, null, function () use ($command, $output): void {
+        $this->convertAndPlace($source, $profile, $command, $output, $onProgress, null, null, null, function () use ($command, $output): void {
             try {
                 $moved = File::move($command->output, $output);
             } catch (Throwable) {
@@ -52,6 +52,7 @@ final readonly class ConvertMediaFile
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
      * @param  (Closure(ConversionStatus): void)|null  $onPhase
      * @param  (Closure(Closure(): void): void)|null  $onStart
+     * @param  (Closure(string): void)|null  $onOutput
      */
     public function replace(
         MediaInfo $source,
@@ -63,10 +64,16 @@ final readonly class ConvertMediaFile
         ?Closure $onPhase = null,
         ?Closure $onStart = null,
         ?MediaManagementSettings $settings = null,
+        ?Closure $onOutput = null,
     ): ?string {
         $recycled = null;
+        $fingerprint = $this->fingerprint($original);
 
-        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, $onPhase, $onStart, function () use ($command, $original, $useRecycleBin, $settings, &$recycled): void {
+        $this->convertAndPlace($source, $profile, $command, $original, $onProgress, $onPhase, $onStart, $onOutput, function () use ($command, $original, $useRecycleBin, $settings, $fingerprint, &$recycled): void {
+            if ($this->fingerprint($original) !== $fingerprint) {
+                throw new ConversionFailed($original, 'The source file changed while Cdarr was converting it, so the original was left untouched.');
+            }
+
             $recycled = $this->replaceOriginal->handle($original, $command->output, $useRecycleBin, $settings);
         });
 
@@ -82,6 +89,7 @@ final readonly class ConvertMediaFile
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
      * @param  (Closure(ConversionStatus): void)|null  $onPhase
      * @param  (Closure(Closure(): void): void)|null  $onStart
+     * @param  (Closure(string): void)|null  $onOutput
      * @param  Closure(): void  $place
      */
     private function convertAndPlace(
@@ -92,10 +100,15 @@ final readonly class ConvertMediaFile
         ?Closure $onProgress,
         ?Closure $onPhase,
         ?Closure $onStart,
+        ?Closure $onOutput,
         Closure $place,
     ): void {
         try {
-            $this->runFfmpeg->handle($command, $onProgress, $onStart);
+            $output = $this->runFfmpeg->handle($command, $onProgress, $onStart);
+
+            if ($onOutput !== null && $output !== null) {
+                $onOutput($output);
+            }
 
             if ($onPhase !== null) {
                 $onPhase(ConversionStatus::Verifying);
@@ -112,10 +125,34 @@ final readonly class ConvertMediaFile
             }
 
             $place();
-        } catch (FfmpegFailed|ProbeFailed $exception) {
+        } catch (FfmpegFailed $exception) {
+            if ($onOutput !== null && $exception->output !== null) {
+                $onOutput($exception->output);
+            }
+
+            throw new ConversionFailed($target, $exception->getMessage());
+        } catch (ProbeFailed $exception) {
             throw new ConversionFailed($target, $exception->getMessage());
         } finally {
             File::delete($command->output);
         }
+    }
+
+    /**
+     * @return array{size: int, mtime: int, inode: int|false}|null
+     */
+    private function fingerprint(string $path): ?array
+    {
+        clearstatcache(true, $path);
+
+        if (! File::isFile($path)) {
+            return null;
+        }
+
+        return [
+            'size' => File::size($path),
+            'mtime' => File::lastModified($path),
+            'inode' => @fileinode($path),
+        ];
     }
 }

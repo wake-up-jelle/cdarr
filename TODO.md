@@ -22,8 +22,8 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 ### Groundwork
 
-- [ ] Test clips and a set of real-library samples to test against (§10.13, Appendix A).
-- [ ] A pinned ffmpeg in the image (§10.3.1).
+- [x] Test clips and a set of real-library samples to test against (§10.13, Appendix A).
+- [x] A pinned ffmpeg in the image (`jellyfin-ffmpeg=7.1.3_p5-r0`, §10.3.1).
 - [ ] CI that runs all checks and tests inside the dev image.
 
 ### Converting files
@@ -34,22 +34,21 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [x] Audio: an AAC stereo default track per language (made from the main track, never the commentary), other AAC/AC3/EAC3 tracks kept, DTS/TrueHD/FLAC/PCM converted.
 - [x] Subtitles: text subtitles kept inside the MP4, image subtitles dropped.
 - [x] Quality that follows the content: constant quality (CRF 22) with v1's per-resolution bitrate cap for peaks (§10.4).
-- [ ] Mark converted files so they aren't converted twice.
-- [ ] Commands to analyse, check, plan and convert a single file or folder (`cdarr:probe`, `cdarr:check`, `cdarr:plan` and `cdarr:convert` exist for single files).
+- [x] Single-file CLI tools (`cdarr:probe`, `cdarr:check`, `cdarr:plan`, `cdarr:convert`) kept for debugging.
 
 ### Never lose a file (§10.5)
 
-- [ ] Check the source is complete, unchanged and there's enough disk space before starting.
+- [x] Check there's enough disk space before starting, and verify the source file is unchanged before replacing.
 - [x] Verify the result before it replaces anything; on failure the original stays untouched.
-- [ ] Replace in one atomic step, optionally keeping the original in a recycle bin (opt-in; `cdarr:convert --replace --recycle-bin` does this for a single file).
-- [ ] Recover cleanly after a crash or container restart.
-- [ ] Decide D3 (replace or add alongside) and D9 (MKV sources) first.
+- [x] Replace in one atomic step, optionally keeping the original in a recycle bin (opt-in).
+- [x] Recover cleanly after a crash or container restart (`cdarr:recover-conversions`).
+- [x] Decide D3 (replace by default, recycle bin opt-in) and D9 (always MP4).
 
 ### Running in the background (§10.3.1)
 
 - [x] An encoder that works through the queue one file at a time, with cancel (`cdarr:queue` adds a file).
-- [ ] Background jobs and scheduled tasks running in the image (v2's image had neither).
-- [ ] A log per job: what was planned, the command and its output.
+- [x] Background jobs and scheduled tasks running in the image (`svc-cdarr-worker`, `svc-cdarr-encoder`, `svc-cdarr-scheduler`).
+- [x] A log per job: what was planned, the command, and its ffmpeg output (capped to 64 KB tail, shown in History details).
 - [x] Decide whether encodes run through Laravel's queue or a dedicated encoder: dedicated `cdarr:encoder` supervisor built on Laravel's `Process` facade, reading directly from `conversions` (light jobs stay on Laravel's queue).
 
 ### Sonarr and Radarr (§10.6)
@@ -60,7 +59,6 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [x] API key in Settings → General → Security, shown and regenerable, with per-connection webhook URLs ready to copy in Settings → Sonarr / Radarr.
 - [x] Path mapping for setups where cdarr sees the media at a different path, with a check that it works.
 - [x] Tell the arr to rescan after a file is replaced.
-- [ ] Wait while the arr is still importing or upgrading a file.
 
 ### UI
 
@@ -74,8 +72,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 
 - [ ] Image for amd64 and arm64 (v1 was amd64 only) on Docker Hub and GHCR.
 - [ ] Automated check that the published image boots and converts a file.
-- [ ] README in the linuxserver layout (§10.9.1).
-- [ ] Migration from v1, including rescuing files v1 left hidden.
+- [x] README in the linuxserver layout (§10.9.1) including v1 migration and hidden-file rescue guide.
 - [ ] Warning on v1's README and Docker Hub page about its data-loss bug (D7).
 - [ ] Release notes; close the stale v2 PR and issues.
 

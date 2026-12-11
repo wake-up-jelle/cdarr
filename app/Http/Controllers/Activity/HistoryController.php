@@ -67,6 +67,7 @@ class HistoryController extends Controller
                     'steps' => $conversion->steps ?? [],
                     'checks' => $conversion->checks ?? [],
                     'command' => $conversion->command,
+                    'ffmpegOutput' => $conversion->ffmpeg_output,
                     'error' => $conversion->error,
                     'startedAt' => $conversion->started_at?->toIso8601String(),
                     'finishedAt' => $conversion->finished_at?->toIso8601String(),

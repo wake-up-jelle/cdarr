@@ -50,6 +50,7 @@ final readonly class ProcessConversion
         $replacement = ReplaceOriginal::replacementPathFor($path);
         $mediaManagement = MediaManagementSettings::current();
         $useRecycleBin = $mediaManagement->recycleBin;
+        $ffmpegOutput = null;
 
         try {
             $info = $this->analyseMediaFile->handle($path);
@@ -106,11 +107,15 @@ final readonly class ProcessConversion
                 },
                 onStart: $onStart,
                 settings: $mediaManagement,
+                onOutput: static function (string $output) use (&$ffmpegOutput): void {
+                    $ffmpegOutput = $output;
+                },
             );
 
             $conversion->finish(ConversionStatus::Done, attributes: [
                 'output_path' => $replacement,
                 'recycled_path' => $recycled,
+                'ffmpeg_output' => $ffmpegOutput,
             ]);
 
             Log::info("Converted {$conversion->fileName()}.", [
@@ -131,7 +136,7 @@ final readonly class ProcessConversion
                 return;
             }
 
-            $this->finishIfActive($conversion, ConversionStatus::Failed, $exception->getMessage());
+            $this->finishIfActive($conversion, ConversionStatus::Failed, $exception->getMessage(), $ffmpegOutput);
             Log::warning("Failed converting {$conversion->fileName()}: {$exception->getMessage()}", ['path' => $path]);
         } finally {
             if ($onStart !== null) {
@@ -153,6 +158,7 @@ final readonly class ProcessConversion
             'steps' => null,
             'checks' => null,
             'command' => null,
+            'ffmpeg_output' => null,
             'duration' => null,
             'seconds_done' => null,
             'speed' => null,
@@ -197,7 +203,7 @@ final readonly class ProcessConversion
             ]);
     }
 
-    private function finishIfActive(Conversion $conversion, ConversionStatus $status, ?string $error = null): void
+    private function finishIfActive(Conversion $conversion, ConversionStatus $status, ?string $error = null, ?string $ffmpegOutput = null): void
     {
         Conversion::query()
             ->whereKey($conversion->id)
@@ -205,6 +211,7 @@ final readonly class ProcessConversion
             ->update([
                 'status' => $status->value,
                 'error' => $error,
+                'ffmpeg_output' => $ffmpegOutput,
                 'finished_at' => now(),
             ]);
     }

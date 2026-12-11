@@ -6,6 +6,8 @@ use App\Http\Integrations\Arr\Requests\TriggerCommand;
 use App\Models\ArrConnection;
 use App\Models\Conversion;
 use App\Models\Setting;
+use Illuminate\Process\PendingProcess;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Saloon\Http\Faking\MockResponse;
@@ -218,4 +220,78 @@ test('does not start converting when interrupted during probing', function () {
     expect($conversion->fresh()?->status)->toBe(ConversionStatus::Queued)
         ->and($conversion->fresh()?->started_at)->toBeNull();
     Storage::assertMissing('movie.mp4');
+});
+
+test('records ffmpeg output on both completed and failed conversions', function () {
+    Storage::put('ok.mkv', 'source');
+    $sourceProbe = probeFixture('library/h264-aac-mkv');
+    $convertedProbe = $sourceProbe;
+    data_set($convertedProbe, 'format.format_name', 'mov,mp4,m4a,3gp,3g2,mj2');
+    data_set($convertedProbe, 'streams.1.profile', 'LC');
+    data_set($convertedProbe, 'streams.2.codec_name', 'mov_text');
+
+    $ffmpegCall = 0;
+
+    Process::fake([
+        "'".config()->string('cdarr.ffprobe')."'*" => Process::sequence([
+            Process::result(output: collect($sourceProbe)->toJson()),
+            Process::result(output: collect($convertedProbe)->toJson()),
+            Process::result(output: collect($sourceProbe)->toJson()),
+        ]),
+        "'".config()->string('cdarr.ffmpeg')."'*" => function (PendingProcess $process) use (&$ffmpegCall) {
+            $ffmpegCall++;
+
+            if ($ffmpegCall === 1) {
+                File::put(collect($process->command)->last(), pack('N', 8).'moov'.pack('N', 8).'mdat');
+
+                return Process::result(output: "progress=end\n", errorOutput: "warning: mild timestamp drift\n");
+            }
+
+            return Process::result(errorOutput: "line 1\nError while decoding stream #0:0\n", exitCode: 1);
+        },
+        "'findmnt'*" => Process::result(output: Storage::path('')."\n"),
+    ]);
+
+    $done = runConversion(Conversion::factory()->create(['path' => Storage::path('ok.mkv')]));
+
+    expect($done->status)->toBe(ConversionStatus::Done)
+        ->and($done->ffmpeg_output)->toBe('warning: mild timestamp drift');
+
+    Storage::put('broken.mkv', 'source');
+    $failed = runConversion(Conversion::factory()->create(['path' => Storage::path('broken.mkv')]));
+
+    expect($failed->status)->toBe(ConversionStatus::Failed)
+        ->and($failed->ffmpeg_output)->toBe("line 1\nError while decoding stream #0:0");
+});
+
+test('refuses to replace the original if the source file changed while converting', function () {
+    Storage::put('movie.mkv', 'original-720p');
+    $path = Storage::path('movie.mkv');
+    $sourceProbe = probeFixture('library/h264-aac-mkv');
+    $convertedProbe = $sourceProbe;
+    data_set($convertedProbe, 'format.format_name', 'mov,mp4,m4a,3gp,3g2,mj2');
+    data_set($convertedProbe, 'streams.1.profile', 'LC');
+    data_set($convertedProbe, 'streams.2.codec_name', 'mov_text');
+
+    Process::fake([
+        "'".config()->string('cdarr.ffprobe')."'*" => Process::sequence([
+            Process::result(output: collect($sourceProbe)->toJson()),
+            Process::result(output: collect($convertedProbe)->toJson()),
+        ]),
+        "'".config()->string('cdarr.ffmpeg')."'*" => function (PendingProcess $process) {
+            File::put(collect($process->command)->last(), pack('N', 8).'moov'.pack('N', 8).'mdat');
+            Storage::put('movie.mkv', 'upgraded-1080p-file');
+
+            return Process::result(output: "progress=end\n");
+        },
+        "'findmnt'*" => Process::result(output: Storage::path('')."\n"),
+    ]);
+
+    $conversion = runConversion(Conversion::factory()->create(['path' => $path]));
+
+    expect($conversion->status)->toBe(ConversionStatus::Failed)
+        ->and($conversion->error)->toContain('source file changed')
+        ->and(Storage::get('movie.mkv'))->toBe('upgraded-1080p-file');
+    Storage::assertMissing('movie.mp4');
+    Storage::assertMissing('.movie.mp4.partial');
 });

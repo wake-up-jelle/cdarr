@@ -12,18 +12,20 @@ use Throwable;
 
 final class RunFfmpeg
 {
+    public const int MAX_OUTPUT_BYTES = 65_536;
+
     /**
      * @param  (Closure(ConversionProgress): void)|null  $onProgress
      * @param  (Closure(Closure(): void): void)|null  $onStart
      */
-    public function handle(FfmpegCommand $command, ?Closure $onProgress = null, ?Closure $onStart = null): void
+    public function handle(FfmpegCommand $command, ?Closure $onProgress = null, ?Closure $onStart = null): ?string
     {
         $startedAt = now();
         $furthest = 0.0;
 
         $process = Process::forever()->start([
             config()->string('cdarr.ffmpeg'),
-            '-loglevel', 'error',
+            '-loglevel', 'warning',
             '-nostats', // the progress lines replace the status line ffmpeg normally redraws on stderr
             '-progress', 'pipe:1', // writes key=value progress blocks (frame, out_time_us, progress=continue|end) to stdout about twice a second
             ...$command->arguments,
@@ -57,9 +59,37 @@ final class RunFfmpeg
             throw $exception;
         }
 
+        $capturedOutput = $this->tailOutput($result->errorOutput());
+
         if ($result->failed()) {
-            throw new FfmpegFailed(Str::limit(trim($result->errorOutput()), 500) ?: "ffmpeg exited with code {$result->exitCode()}.");
+            $summary = Str::limit(trim($result->errorOutput()), 500) ?: "ffmpeg exited with code {$result->exitCode()}.";
+
+            throw new FfmpegFailed($summary, $capturedOutput);
         }
+
+        return $capturedOutput;
+    }
+
+    private function tailOutput(string $stderr): ?string
+    {
+        $trimmed = trim($stderr);
+
+        if ($trimmed === '') {
+            return null;
+        }
+
+        if (strlen($trimmed) <= self::MAX_OUTPUT_BYTES) {
+            return $trimmed;
+        }
+
+        $tail = substr($trimmed, -self::MAX_OUTPUT_BYTES);
+        $newline = strpos($tail, "\n");
+
+        if ($newline !== false) {
+            $tail = substr($tail, $newline + 1);
+        }
+
+        return "... [truncated]\n{$tail}";
     }
 
     private function secondsEncoded(string $output, FfmpegCommand $command): ?float

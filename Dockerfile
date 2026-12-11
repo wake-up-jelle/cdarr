@@ -27,7 +27,8 @@ RUN \
     php85-xml \
     php85-xmlwriter \
     php85-zip \
-    php85-zlib && \
+    php85-zlib \
+    sqlite && \
   sed -i \
     -e 's/^user = nobody/user = abc/' \
     -e 's/^group = nobody/group = abc/' \
@@ -86,8 +87,7 @@ RUN \
     nodejs \
     npm \
     openssh-client \
-    php85-pecl-pcov \
-    sqlite && \
+    php85-pecl-pcov && \
   echo 'memory_limit = 1G' > /etc/php85/conf.d/99-dev.ini
 
 ENV APP_ENV=local

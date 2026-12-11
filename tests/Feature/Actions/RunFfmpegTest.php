@@ -46,8 +46,31 @@ test('falls back to out_time when the frame rate is unknown', function () {
     expect($updates->last()?->seconds)->toBe(12.5);
 });
 
-test('fails with the error ffmpeg printed', function () {
+test('fails with the error ffmpeg printed and attaches its output', function () {
     Process::fake(['*' => Process::result(errorOutput: "Unknown encoder 'libx265'\n", exitCode: 1)]);
 
-    app(RunFfmpeg::class)->handle(ffmpegCommand(null));
-})->throws(FfmpegFailed::class, "Unknown encoder 'libx265'");
+    try {
+        app(RunFfmpeg::class)->handle(ffmpegCommand(null));
+        test()->fail('Expected FfmpegFailed to be thrown.');
+    } catch (FfmpegFailed $exception) {
+        expect($exception->getMessage())->toBe("Unknown encoder 'libx265'")
+            ->and($exception->output)->toBe("Unknown encoder 'libx265'");
+    }
+});
+
+test('captures stderr output on success and truncates large logs to the tail on a line boundary', function () {
+    Process::fake(['*' => Process::result(errorOutput: "Non-monotonous DTS in output stream\n")]);
+
+    expect(app(RunFfmpeg::class)->handle(ffmpegCommand(null)))->toBe('Non-monotonous DTS in output stream');
+
+    $line = str_repeat('w', 99)."\n";
+    $tail = "final warning line\n";
+    Process::fake(['*' => Process::result(errorOutput: str_repeat($line, 800).$tail)]);
+
+    $captured = app(RunFfmpeg::class)->handle(ffmpegCommand(null));
+
+    expect($captured)
+        ->toStartWith("... [truncated]\n".$line)
+        ->toEndWith('final warning line')
+        ->and(strlen((string) $captured))->toBeLessThanOrEqual(RunFfmpeg::MAX_OUTPUT_BYTES + 32);
+});
