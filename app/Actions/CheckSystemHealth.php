@@ -2,11 +2,13 @@
 
 namespace App\Actions;
 
+use App\Console\Commands\RunEncoder;
 use App\Data\ArrHealth;
 use App\Data\ArrRootFolder;
 use App\Data\ArrWebhookStatus;
 use App\Data\HealthCheck;
 use App\Data\HealthReport;
+use App\Data\MediaManagementSettings;
 use App\Enums\ArrType;
 use App\Enums\ArrWebhookState;
 use App\Enums\ConversionStatus;
@@ -21,10 +23,13 @@ use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Number;
 
 final readonly class CheckSystemHealth
 {
     private const string TOOLS_CACHE_KEY = 'health.tools';
+
+    private const string DISK_SPACE_CACHE_KEY = 'health.disk_space';
 
     public function __construct(
         private TestArrConnection $testArrConnection,
@@ -32,6 +37,7 @@ final readonly class CheckSystemHealth
         private EnsureApiKey $ensureApiKey,
         private MapArrPath $mapArrPath,
         private CheckSystemTools $checkSystemTools,
+        private InspectDiskSpace $inspectDiskSpace,
     ) {}
 
     public static function forgetArrChecks(int $connectionId): void
@@ -55,9 +61,13 @@ final readonly class CheckSystemHealth
             $rootFolders = $rootFolders->concat(($arrHealth->rootFolders ?? collect())->pluck('local'));
         }
 
+        $existingRootFolders = $rootFolders->filter(fn (string $path): bool => File::isDirectory($path))->unique()->values();
+        $diskSpaceChecks = $this->checkDiskSpace($existingRootFolders);
+        Cache::forever(self::DISK_SPACE_CACHE_KEY, $diskSpaceChecks->map(fn (HealthCheck $check): array => $check->toArray())->all());
+
         return new HealthReport(
-            $this->sorted($checks),
-            $rootFolders->filter(fn (string $path): bool => File::isDirectory($path))->unique()->values(),
+            $this->sorted($checks->concat($diskSpaceChecks)),
+            $existingRootFolders,
         );
     }
 
@@ -79,6 +89,7 @@ final readonly class CheckSystemHealth
 
         $cachedChecks = $connections
             ->map(fn (ArrConnection $connection): string => self::arrCacheKey($connection->id))
+            ->prepend(self::DISK_SPACE_CACHE_KEY)
             ->prepend(self::TOOLS_CACHE_KEY)
             ->flatMap(fn (string $key): Collection => collect(Cache::array($key, []))
                 ->map(fn (mixed $check): HealthCheck => HealthCheck::fromArray(Arr::wrap($check))));
@@ -111,10 +122,82 @@ final readonly class CheckSystemHealth
     {
         return collect([
             ...$this->checkFfmpeg(),
+            ...$this->checkEncoder(),
             ...$this->checkConnectionsExist($connections),
             ...$this->checkPathMappings($connections),
             ...$this->checkMissingFiles(),
         ]);
+    }
+
+    /**
+     * @return array<int, HealthCheck>
+     */
+    private function checkEncoder(): array
+    {
+        if (Cache::has(RunEncoder::HEARTBEAT_CACHE_KEY)) {
+            return [];
+        }
+
+        $hasStaleQueuedConversion = Conversion::query()
+            ->where('status', ConversionStatus::Queued)
+            ->where('created_at', '<=', now()->subMinute())
+            ->exists();
+
+        if (! $hasStaleQueuedConversion) {
+            return [];
+        }
+
+        return [new HealthCheck(
+            HealthCheckResult::Error,
+            "The Cdarr encoder service does not appear to be running. Queued conversions won't start until it is running.",
+            route('activity.queue', absolute: false),
+        )];
+    }
+
+    /**
+     * @param  Collection<int, string>  $rootFolders
+     * @return Collection<int, HealthCheck>
+     */
+    private function checkDiskSpace(Collection $rootFolders): Collection
+    {
+        $settings = MediaManagementSettings::current();
+        $minimumBytes = $settings->minimumFreeSpaceBytes();
+
+        $paths = collect([config('cdarr.config_folder')])
+            ->filter(fn (mixed $path): bool => is_string($path) && $path !== '')
+            ->concat(ArrPathMapping::query()->pluck('local_path'))
+            ->concat($rootFolders);
+
+        return $this->inspectDiskSpace->handle($paths)
+            ->map(function (array $disk) use ($settings, $minimumBytes): ?HealthCheck {
+                $freeFormatted = Number::fileSize($disk['freeSpace'], maxPrecision: 1);
+
+                if (! $settings->skipFreeSpaceCheck && $minimumBytes > 0 && $disk['freeSpace'] < $minimumBytes) {
+                    $minFormatted = Number::fileSize($minimumBytes, maxPrecision: 1);
+
+                    return new HealthCheck(
+                        HealthCheckResult::Error,
+                        "Free disk space on {$disk['path']} ({$freeFormatted} available) is below the configured minimum of {$minFormatted}. Conversions on this volume will fail until space is freed.",
+                        route('settings.media-management.edit', absolute: false),
+                    );
+                }
+
+                $usedPercent = round(100 - $disk['freeSpace'] / $disk['totalSpace'] * 100, 1);
+
+                if ($usedPercent > 90) {
+                    $totalFormatted = Number::fileSize($disk['totalSpace'], maxPrecision: 1);
+
+                    return new HealthCheck(
+                        HealthCheckResult::Warning,
+                        "Disk {$disk['path']} is {$usedPercent}% full ({$freeFormatted} free of {$totalFormatted}).",
+                        route('system.status', absolute: false),
+                    );
+                }
+
+                return null;
+            })
+            ->filter()
+            ->values();
     }
 
     /**

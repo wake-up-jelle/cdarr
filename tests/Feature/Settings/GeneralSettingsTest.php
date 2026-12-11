@@ -1,8 +1,11 @@
 <?php
 
+use App\Data\ProxySettings;
 use App\Enums\AuthenticationRequired;
 use App\Enums\LogLevel;
 use App\Http\Integrations\Arr\ArrConnector;
+use App\Http\Integrations\GitHub\GitHubConnector;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -138,4 +141,78 @@ test('rejects invalid CIDR ranges in trusted networks', function () {
             'trusted_networks' => '172.17.0.1, not-a-cidr/99',
         ])
         ->assertSessionHasErrors('trusted_networks');
+});
+
+test('saves proxy settings encrypted, hides the password from the browser, and applies proxy routing with bypasses', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'proxy_enabled' => true,
+            'proxy_type' => 'socks5',
+            'proxy_hostname' => 'proxy.lan',
+            'proxy_port' => 1080,
+            'proxy_username' => 'alice',
+            'proxy_password' => 's3cr@t',
+            'proxy_bypass_filter' => '*.internal.example, 198.51.100.0/24, exact.example.org',
+            'proxy_bypass_local_addresses' => true,
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(Setting::read(ProxySettings::PASSWORD))->not->toContain('s3cr@t');
+
+    $this->actingAs($user)
+        ->get(route('settings.general.edit'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('proxyEnabled', true)
+            ->where('proxyType', 'socks5')
+            ->where('proxyHostname', 'proxy.lan')
+            ->where('proxyPort', 1080)
+            ->where('proxyUsername', 'alice')
+            ->where('hasProxyPassword', true)
+            ->missing('proxyPassword'),
+        )
+        ->assertDontSee('s3cr@t');
+
+    $expectedProxy = 'socks5h://alice:s3cr%40t@proxy.lan:1080';
+
+    expect(new ArrConnector('https://radarr.example.com', 'key')->config()->get('proxy'))->toBe($expectedProxy)
+        ->and(new GitHubConnector()->config()->get('proxy'))->toBe($expectedProxy)
+        ->and(new ArrConnector('http://radarr:7878', 'key')->config()->get('proxy'))->toBeNull()
+        ->and(new ArrConnector('https://app.internal.example', 'key')->config()->get('proxy'))->toBeNull()
+        ->and(new ArrConnector('https://198.51.100.42:7878', 'key')->config()->get('proxy'))->toBeNull()
+        ->and(new ArrConnector('https://exact.example.org', 'key')->config()->get('proxy'))->toBeNull();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'proxy_enabled' => true,
+            'proxy_type' => 'http',
+            'proxy_hostname' => 'proxy.lan',
+            'proxy_port' => 8080,
+            'proxy_username' => 'alice',
+            'proxy_password' => '',
+            'proxy_bypass_local_addresses' => false,
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect(new ArrConnector('http://radarr:7878', 'key')->config()->get('proxy'))->toBe('http://alice:s3cr%40t@proxy.lan:8080');
+});
+
+test('requires a proxy hostname and port when proxy is enabled', function () {
+    $user = User::factory()->create();
+
+    $this->actingAs($user)
+        ->put(route('settings.general.update'), [
+            'authentication_required' => 'enabled',
+            'username' => $user->username,
+            'proxy_enabled' => true,
+            'proxy_type' => 'http',
+            'proxy_hostname' => '',
+            'proxy_port' => '',
+        ])
+        ->assertSessionHasErrors(['proxy_hostname', 'proxy_port']);
 });

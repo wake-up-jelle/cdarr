@@ -5,6 +5,7 @@ namespace App\Http\Requests\Settings;
 use App\Enums\AuthenticationRequired;
 use App\Enums\CertificateValidation;
 use App\Enums\LogLevel;
+use App\Enums\ProxyType;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
@@ -58,6 +59,14 @@ class GeneralSettingsUpdateRequest extends FormRequest
             'log_retention_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:365'],
             'backup_interval_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:7'],
             'backup_retention_days' => ['sometimes', 'required', 'integer', 'min:1', 'max:90'],
+            'proxy_enabled' => ['sometimes', 'boolean'],
+            'proxy_type' => ['sometimes', 'required', Rule::enum(ProxyType::class)],
+            'proxy_hostname' => ['sometimes', 'nullable', 'required_if_accepted:proxy_enabled', 'string', 'max:255'],
+            'proxy_port' => ['sometimes', 'nullable', 'required_if_accepted:proxy_enabled', 'integer', 'min:1', 'max:65535'],
+            'proxy_username' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'proxy_password' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'proxy_bypass_filter' => ['sometimes', 'nullable', 'string', 'max:500'],
+            'proxy_bypass_local_addresses' => ['sometimes', 'boolean'],
             'username' => [
                 Rule::excludeIf($this->usesExternalAuthentication()),
                 'required',

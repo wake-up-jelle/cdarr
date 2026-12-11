@@ -12,6 +12,7 @@ use Illuminate\Console\Command;
 use Illuminate\Process\Exceptions\ProcessTimedOutException;
 use Illuminate\Process\FakeInvokedProcess;
 use Illuminate\Process\InvokedProcess;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Sleep;
@@ -21,6 +22,10 @@ use Illuminate\Support\Str;
 #[Description('Supervise queued media conversions, running child processes one at a time')]
 class RunEncoder extends Command
 {
+    public const string HEARTBEAT_CACHE_KEY = 'encoder.heartbeat';
+
+    public const int HEARTBEAT_TTL_SECONDS = 30;
+
     private const int CONCURRENCY = 1;
 
     private const int TIMEOUT_SECONDS = 86400;
@@ -29,11 +34,16 @@ class RunEncoder extends Command
 
     private const int IDLE_POLL_SECONDS = 2;
 
+    private const int HEARTBEAT_INTERVAL_SECONDS = 10;
+
     private bool $stopping = false;
+
+    private int $lastHeartbeatAt = 0;
 
     public function handle(): int
     {
         $this->stopping = false;
+        $this->lastHeartbeatAt = 0;
 
         /** @var array<int, array{conversion: Conversion, process: InvokedProcess|FakeInvokedProcess}> $running */
         $running = [];
@@ -42,10 +52,13 @@ class RunEncoder extends Command
             $this->stopping = true;
         });
 
+        $this->recordHeartbeat();
+
         if ($this->option('once')) {
             $this->launchAvailable($running);
 
             while ($running !== [] && ! $this->stopping) {
+                $this->recordHeartbeat();
                 $this->reapFinished($running);
 
                 if ($running !== [] && ! $this->stopping) {
@@ -59,6 +72,7 @@ class RunEncoder extends Command
         }
 
         while (! $this->stopping) {
+            $this->recordHeartbeat();
             $this->reapFinished($running);
             $this->launchAvailable($running);
 
@@ -167,5 +181,17 @@ class RunEncoder extends Command
 
         $fresh->finish(ConversionStatus::Failed, $error);
         File::delete(ConvertMediaFile::partialPathFor(ReplaceOriginal::replacementPathFor($fresh->path)));
+    }
+
+    private function recordHeartbeat(): void
+    {
+        $now = now()->getTimestamp();
+
+        if ($now - $this->lastHeartbeatAt < self::HEARTBEAT_INTERVAL_SECONDS) {
+            return;
+        }
+
+        Cache::put(self::HEARTBEAT_CACHE_KEY, $now, self::HEARTBEAT_TTL_SECONDS);
+        $this->lastHeartbeatAt = $now;
     }
 }

@@ -74,7 +74,7 @@ enum CertificateValidation: string
         };
     }
 
-    private static function isLocalUrl(string $url): bool
+    public static function isLocalUrl(string $url): bool
     {
         $host = parse_url($url, PHP_URL_HOST);
 

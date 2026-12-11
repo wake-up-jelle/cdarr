@@ -2,6 +2,7 @@
 
 namespace App\Http\Integrations\Arr;
 
+use App\Data\ProxySettings;
 use App\Enums\CertificateValidation;
 use Saloon\Http\Auth\HeaderAuthenticator;
 use Saloon\Http\Connector;
@@ -39,8 +40,16 @@ class ArrConnector extends Connector
      */
     protected function defaultConfig(): array
     {
-        return [
+        $config = [
             'verify' => CertificateValidation::current()->shouldVerify($this->url),
         ];
+
+        $proxy = ProxySettings::current()->proxyUrlFor($this->url);
+
+        if ($proxy !== null) {
+            $config['proxy'] = $proxy;
+        }
+
+        return $config;
     }
 }

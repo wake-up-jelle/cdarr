@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Settings;
 use App\Actions\EnsureApiKey;
 use App\Data\BackupSettings;
 use App\Data\HostSettings;
+use App\Data\ProxySettings;
 use App\Enums\AuthenticationRequired;
 use App\Enums\CertificateValidation;
 use App\Enums\LogLevel;
+use App\Enums\ProxyType;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\TrustConfiguredProxies;
 use App\Http\Requests\Settings\GeneralSettingsUpdateRequest;
@@ -38,6 +40,8 @@ class GeneralController extends Controller
             'logLevelOptions' => LogLevel::options(),
             'logRetentionDays' => LogLevel::retentionDays(),
             ...BackupSettings::current()->toArray(),
+            ...ProxySettings::current()->toArray(),
+            'proxyTypeOptions' => ProxyType::options(),
         ]);
     }
 
@@ -86,6 +90,46 @@ class GeneralController extends Controller
                     retentionDays: $request->has('backup_retention_days')
                         ? $request->integer('backup_retention_days')
                         : $currentBackup->retentionDays,
+                )->save();
+            }
+
+            if ($request->hasAny([
+                'proxy_enabled',
+                'proxy_type',
+                'proxy_hostname',
+                'proxy_port',
+                'proxy_username',
+                'proxy_password',
+                'proxy_bypass_filter',
+                'proxy_bypass_local_addresses',
+            ])) {
+                $currentProxy = ProxySettings::current();
+                $username = $request->has('proxy_username')
+                    ? trim($request->string('proxy_username')->toString())
+                    : $currentProxy->username;
+                $password = $request->filled('proxy_password')
+                    ? $request->string('proxy_password')->toString()
+                    : ($username === '' ? '' : $currentProxy->password);
+
+                new ProxySettings(
+                    enabled: $request->has('proxy_enabled')
+                        ? $request->boolean('proxy_enabled')
+                        : $currentProxy->enabled,
+                    type: $request->enum('proxy_type', ProxyType::class) ?? $currentProxy->type,
+                    hostname: $request->has('proxy_hostname')
+                        ? $request->string('proxy_hostname')->toString()
+                        : $currentProxy->hostname,
+                    port: $request->filled('proxy_port')
+                        ? $request->integer('proxy_port')
+                        : $currentProxy->port,
+                    username: $username,
+                    password: $password,
+                    bypassFilter: $request->has('proxy_bypass_filter')
+                        ? $request->string('proxy_bypass_filter')->toString()
+                        : $currentProxy->bypassFilter,
+                    bypassLocalAddresses: $request->has('proxy_bypass_local_addresses')
+                        ? $request->boolean('proxy_bypass_local_addresses')
+                        : $currentProxy->bypassLocalAddresses,
                 )->save();
             }
 

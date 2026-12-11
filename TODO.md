@@ -111,7 +111,7 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [x] System → Events.
 - [x] System → Log Files: view and download.
 - [x] System → Tasks: scheduled tasks with "run now", plus the queued ones.
-- [ ] Health checks with the arrs' warning banner: arr unreachable, path mapping broken, low disk space, encoder down.
+- [x] Health checks (sidebar badge and System → Status): arr unreachable, path mapping broken, missing webhook, low disk space, encoder down.
 - [x] Log level setting.
 - [x] Settings → Media Management: recycle bin on or off (off by default), its location and retention, file permissions.
 
@@ -161,11 +161,13 @@ Where a page or setting exists in Sonarr/Radarr, cdarr uses the same name, place
 - [ ] Settings → Connect: notifications (Discord, Telegram, ntfy, Gotify, Pushover, Apprise, email, webhook).
 - [x] System → Backup: scheduled and manual backups, download and restore.
 - [x] System → Updates: changelog.
-- [ ] Settings → General: host (URL base for reverse proxies, instance name), proxy, certificate validation.
+- [x] Settings → General: instance name, application URL, proxy (HTTP/SOCKS4/SOCKS5 with bypass rules), certificate validation, trusted networks.
+- [ ] Settings → General: URL base for subfolder reverse proxies.
 - [ ] OIDC login.
-- [ ] Settings → UI: theme, date and time formats, colour-impaired mode.
+- [x] Settings → UI: theme, date and time formats.
+- [ ] Settings → UI: colour-impaired mode.
 - [ ] Settings → Tags.
-- [ ] User menu like Radarr's: Keyboard Shortcuts, Restart, Shutdown, Log out.
+- [ ] Header user menu: Keyboard Shortcuts modal (Restart/Shutdown skipped for Docker).
 - [ ] Public API with docs, for Homepage, Organizr and scripts.
 - [ ] Live updates without polling.
 - [ ] Translations.

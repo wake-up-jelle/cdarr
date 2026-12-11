@@ -2,7 +2,9 @@
 
 use App\Actions\CheckSystemHealth;
 use App\Actions\EnsureApiKey;
+use App\Console\Commands\RunEncoder;
 use App\Data\HealthCheck;
+use App\Data\MediaManagementSettings;
 use App\Enums\ConversionStatus;
 use App\Http\Integrations\Arr\Requests\GetApiInfo;
 use App\Http\Integrations\Arr\Requests\GetNotifications;
@@ -11,6 +13,8 @@ use App\Http\Integrations\Arr\Requests\GetSystemStatus;
 use App\Models\ArrConnection;
 use App\Models\ArrPathMapping;
 use App\Models\Conversion;
+use App\Models\Setting;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Process;
 use Illuminate\Support\Facades\Storage;
 use Saloon\Http\Faking\MockResponse;
@@ -249,4 +253,52 @@ test('includes the system tool checks and keeps them for the sidebar', function 
 
     expect(app(CheckSystemHealth::class)->handle()->checks->pluck('message')->all())->toContain($tonemapxMissing)
         ->and(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->toContain($tonemapxMissing);
+});
+
+test('reports low disk space when free space is below the configured minimum and caches it for the sidebar', function () {
+    Storage::fake();
+    Storage::makeDirectory('config');
+    config(['cdarr.config_folder' => Storage::path('config')]);
+    Setting::write(MediaManagementSettings::MINIMUM_FREE_SPACE_MB, '100000000');
+
+    ArrConnection::factory()->create(['enabled' => false]);
+    Process::fake([
+        ...systemToolFakes(),
+        "'findmnt' '--target'*" => Process::result(output: Storage::path('config')."\n"),
+    ]);
+
+    $checks = app(CheckSystemHealth::class)->handle()->checks;
+    $diskError = $checks->firstWhere('link', '/settings/mediamanagement');
+
+    expect($diskError?->type->value)->toBe('error')
+        ->and($diskError?->message)->toContain(Storage::path('config'), 'below the configured minimum')
+        ->and(app(CheckSystemHealth::class)->latest()->pluck('message')->all())->toContain($diskError?->message);
+
+    Setting::write(MediaManagementSettings::SKIP_FREE_SPACE_CHECK, '1');
+
+    expect(app(CheckSystemHealth::class)->handle()->checks->firstWhere('link', '/settings/mediamanagement'))->toBeNull();
+});
+
+test('reports when the encoder is not running while queued conversions are waiting', function () {
+    ArrConnection::factory()->create(['enabled' => false]);
+    Conversion::factory()->create([
+        'status' => ConversionStatus::Queued,
+        'created_at' => now()->subSeconds(30),
+    ]);
+
+    expect(app(CheckSystemHealth::class)->latest()->firstWhere('link', '/activity/queue'))->toBeNull();
+
+    Conversion::factory()->create([
+        'status' => ConversionStatus::Queued,
+        'created_at' => now()->subMinutes(2),
+    ]);
+
+    $check = app(CheckSystemHealth::class)->latest()->firstWhere('link', '/activity/queue');
+
+    expect($check?->type->value)->toBe('error')
+        ->and($check?->message)->toContain('encoder service');
+
+    Cache::put(RunEncoder::HEARTBEAT_CACHE_KEY, now()->timestamp, RunEncoder::HEARTBEAT_TTL_SECONDS);
+
+    expect(app(CheckSystemHealth::class)->latest()->firstWhere('link', '/activity/queue'))->toBeNull();
 });

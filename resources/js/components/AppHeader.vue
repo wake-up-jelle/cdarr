@@ -18,6 +18,8 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuLabel,
+    DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAppearance } from '@/composables/useAppearance';
@@ -29,8 +31,12 @@ defineEmits<{
     toggleSidebar: [];
 }>();
 
-const page = usePage<{ canLogout?: boolean }>();
+const page = usePage<{
+    canLogout?: boolean;
+    currentUsername?: string | null;
+}>();
 const canLogout = computed(() => page.props.canLogout ?? false);
+const currentUsername = computed(() => page.props.currentUsername ?? null);
 
 const { appearance, resolvedAppearance, updateAppearance } = useAppearance();
 
@@ -83,6 +89,7 @@ const themes: {
             <DropdownMenu>
                 <DropdownMenuTrigger
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
+                    title="Theme"
                     aria-label="Theme"
                     data-test="theme-switcher"
                 >
@@ -117,16 +124,28 @@ const themes: {
             <DropdownMenu v-if="canLogout">
                 <DropdownMenuTrigger
                     class="flex h-15 w-[35px] items-center justify-center hover:text-brand focus-visible:text-brand focus-visible:outline-none"
+                    title="Menu"
                     aria-label="Actions"
                 >
                     <FontAwesomeIcon :icon="faUser" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="min-w-40">
+                    <template v-if="currentUsername">
+                        <DropdownMenuLabel
+                            class="text-xs font-normal text-muted-foreground"
+                        >
+                            Signed in as
+                            <span class="font-semibold text-foreground">{{
+                                currentUsername
+                            }}</span>
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                    </template>
                     <DropdownMenuItem as-child>
                         <Link
                             :href="logout()"
                             as="button"
-                            class="w-full"
+                            class="w-full cursor-pointer"
                             data-test="logout-button"
                             @click="router.flushAll()"
                         >
