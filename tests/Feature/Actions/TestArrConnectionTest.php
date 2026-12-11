@@ -44,21 +44,16 @@ test('reads the version, status and root folders of a real arr', function (ArrTy
 ]);
 
 test('uses the newest API version the arr offers', function () {
-    fakeArr(apiVersion: 'v5');
+    Saloon::fake([
+        'http://sonarr:8989/api' => MockResponse::make(['current' => 'v5', 'deprecated' => []]),
+        'http://sonarr:8989/api/v5/system/status' => MockResponse::make(['appName' => 'Sonarr', 'instanceName' => 'Sonarr', 'version' => '5.0.0']),
+        'http://sonarr:8989/api/v5/rootfolder' => MockResponse::make([['path' => '/tv', 'accessible' => true, 'freeSpace' => 1000]]),
+    ]);
 
     $check = app(TestArrConnection::class)->handle(ArrType::Sonarr, 'http://sonarr:8989/', 'key');
 
-    expect($check->apiVersion)->toBe('v5');
-    Saloon::assertSent(fn ($request): bool => $request instanceof GetSystemStatus && $request->resolveEndpoint() === '/api/v5/system/status');
-});
-
-test('sends the API key in a header, never in the URL', function () {
-    fakeArr();
-
-    app(TestArrConnection::class)->handle(ArrType::Sonarr, 'http://sonarr:8989', 'secret-key');
-
-    Saloon::assertSent(fn ($request, $response): bool => $response->getPendingRequest()->headers()->get('X-Api-Key') === 'secret-key'
-        && ! str_contains((string) $response->getPsrRequest()->getUri(), 'secret-key'));
+    expect($check->apiVersion)->toBe('v5')
+        ->and($check->status->version)->toBe('5.0.0');
 });
 
 test('explains why a connection fails', function (Closure $fake, string $message) {

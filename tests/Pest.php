@@ -2,7 +2,6 @@
 
 use App\Actions\ParseFfprobeOutput;
 use App\Data\MediaInfo;
-use App\Data\PlannedTrack;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Process\PendingProcess;
@@ -25,21 +24,6 @@ use Tests\TestCase;
 pest()->extend(TestCase::class)
     ->use(RefreshDatabase::class)
     ->in('Feature');
-
-/*
-|--------------------------------------------------------------------------
-| Expectations
-|--------------------------------------------------------------------------
-|
-| When you're writing tests, you often need to check that values meet certain conditions. The
-| "expect()" function gives you access to a set of "expectations" methods that you can use
-| to assert different things. Of course, you may extend the Expectation API at any time.
-|
-*/
-
-expect()->extend('toBeOne', function () {
-    return $this->toBe(1);
-});
 
 /*
 |--------------------------------------------------------------------------
@@ -100,13 +84,6 @@ function audioTrack(string $codec, int $channels, array $tags = [], array $dispo
         'codec_type' => 'audio', 'codec_name' => $codec, 'channels' => $channels, 'sample_rate' => '48000',
         'profile' => $codec === 'aac' ? 'LC' : null, 'tags' => ['language' => 'eng', ...$tags], 'disposition' => $disposition,
     ];
-}
-
-function plannedOption(PlannedTrack $track, string $name): ?string
-{
-    $position = array_search($name.':'.PlannedTrack::SPECIFIER, $track->options, true);
-
-    return $position === false ? null : $track->options[$position + 1] ?? null;
 }
 
 function generateClip(string $name, string ...$options): string

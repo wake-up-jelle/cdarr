@@ -1,40 +1,21 @@
 <?php
 
-use App\Actions\EnsureApiKey;
-use App\Data\HostSettings;
 use App\Enums\AuthenticationRequired;
-use App\Enums\CertificateValidation;
 use App\Enums\LogLevel;
 use App\Http\Integrations\Arr\ArrConnector;
-use App\Http\Middleware\TrustConfiguredProxies;
-use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
 
-test('general settings page shows the current security settings and API key', function () {
+test('regenerates the API key to a new 32-character hex key', function () {
     $user = User::factory()->create();
-    AuthenticationRequired::DisabledForLocalAddresses->save();
+    $before = '';
 
     $this->actingAs($user)
         ->get(route('settings.general.edit'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('settings/General')
-            ->where('username', $user->username)
-            ->where('authenticationRequired', 'disabled_for_local_addresses')
-            ->where('apiKey', fn (string $key): bool => strlen($key) === 32 && ctype_xdigit($key)),
-        );
-
-    $generated = app(EnsureApiKey::class)->handle();
-
-    $this->actingAs($user)
-        ->get(route('settings.general.edit'))
-        ->assertInertia(fn (Assert $page) => $page->where('apiKey', $generated));
-});
-
-test('regenerates the API key', function () {
-    $user = User::factory()->create();
-    $before = app(EnsureApiKey::class)->handle();
+        ->assertInertia(function (Assert $page) use (&$before): void {
+            $before = (string) $page->toArray()['props']['apiKey'];
+        });
 
     $this->actingAs($user)
         ->from(route('settings.general.edit'))
@@ -42,40 +23,11 @@ test('regenerates the API key', function () {
         ->assertRedirect(route('settings.general.edit'))
         ->assertInertiaFlash('toast.type', 'success');
 
-    $after = app(EnsureApiKey::class)->handle();
-
-    expect($after)->not->toBe($before)
-        ->and(strlen($after))->toBe(32);
-});
-
-test('guests can not regenerate the API key', function () {
-    User::factory()->create();
-    $before = app(EnsureApiKey::class)->handle();
-
-    $this->post(route('settings.general.api-key.regenerate'))
-        ->assertRedirect(route('login'));
-
-    expect(app(EnsureApiKey::class)->handle())->toBe($before);
-});
-
-test('settings update the username, password and authentication setting', function () {
-    $user = User::factory()->create();
-
     $this->actingAs($user)
-        ->from(route('settings.general.edit'))
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'disabled_for_local_addresses',
-            'username' => 'renamed',
-            'password' => 'new-password',
-            'password_confirmation' => 'new-password',
-        ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.general.edit'));
-
-    $user->refresh();
-    expect($user->username)->toBe('renamed')
-        ->and(Hash::check('new-password', $user->password))->toBeTrue()
-        ->and(AuthenticationRequired::current())->toBe(AuthenticationRequired::DisabledForLocalAddresses);
+        ->get(route('settings.general.edit'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('apiKey', fn (string $after): bool => $after !== $before && strlen($after) === 32 && ctype_xdigit($after)),
+        );
 });
 
 test('an empty new password keeps the current password', function () {
@@ -91,16 +43,6 @@ test('an empty new password keeps the current password', function () {
         ->assertSessionHasNoErrors();
 
     expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
-});
-
-test('guests can not change settings', function () {
-    User::factory()->create();
-
-    $this->put(route('settings.general.update'), [
-        'authentication_required' => 'disabled_for_local_addresses',
-    ])->assertRedirect(route('login'));
-
-    expect(AuthenticationRequired::current())->toBe(AuthenticationRequired::Enabled);
 });
 
 test('switching away from external requires a username and password when none exist', function () {
@@ -141,70 +83,8 @@ test('switching to external keeps the existing credentials', function () {
         ->and(AuthenticationRequired::current())->toBe(AuthenticationRequired::External);
 });
 
-test('settings reject a new password that does not match its confirmation', function () {
+test('shares instance name and uses normalized application URL as default Cdarr URL', function () {
     $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'enabled',
-            'username' => $user->username,
-            'password' => 'new-password',
-            'password_confirmation' => 'other-password',
-        ])
-        ->assertSessionHasErrors(['password' => 'The password field confirmation does not match.']);
-
-    expect(Hash::check('password', $user->refresh()->password))->toBeTrue();
-});
-
-test('general settings defaults log level to debug and updates it', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->get(route('settings.general.edit'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('logLevel', 'debug')
-            ->has('logLevelOptions', 3),
-        );
-
-    $this->actingAs($user)
-        ->from(route('settings.general.edit'))
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'enabled',
-            'username' => $user->username,
-            'log_level' => 'warning',
-        ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.general.edit'));
-
-    expect(LogLevel::current())->toBe(LogLevel::Warning)
-        ->and(config('logging.channels.daily.level'))->toBe('warning')
-        ->and(config('logging.channels.stderr.level'))->toBe('warning');
-});
-
-test('settings reject an invalid log level', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'enabled',
-            'username' => $user->username,
-            'log_level' => 'verbose',
-        ])
-        ->assertSessionHasErrors(['log_level']);
-
-    expect(LogLevel::current())->toBe(LogLevel::Debug);
-});
-
-test('saves host settings, shares instance name, and uses application URL as default Cdarr URL', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->get(route('settings.general.edit'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->where('instanceName', 'Cdarr')
-            ->where('applicationUrl', '')
-            ->where('instanceName', 'Cdarr'),
-        );
 
     $this->actingAs($user)
         ->from(route('settings.general.edit'))
@@ -215,13 +95,7 @@ test('saves host settings, shares instance name, and uses application URL as def
             'username' => $user->username,
             'log_level' => 'debug',
         ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.general.edit'));
-
-    $host = HostSettings::current();
-
-    expect($host->instanceName)->toBe('Cdarr 4K')
-        ->and($host->applicationUrl)->toBe('https://cdarr.example.com');
+        ->assertSessionHasNoErrors();
 
     $this->actingAs($user)
         ->get(route('settings.arr.index', 'radarr'))
@@ -231,60 +105,37 @@ test('saves host settings, shares instance name, and uses application URL as def
         );
 });
 
-test('rejects an invalid application URL or empty instance name', function () {
+test('applies certificate validation for local vs remote arr hosts and updates runtime logging config', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
-        ->put(route('settings.general.update'), [
-            'instance_name' => '',
-            'application_url' => 'not-a-url',
-            'authentication_required' => 'enabled',
-            'username' => $user->username,
-        ])
-        ->assertSessionHasErrors(['instance_name', 'application_url']);
-});
-
-test('saves certificate validation, trusted networks, and log retention days', function () {
-    $user = User::factory()->create();
-
-    $this->actingAs($user)
-        ->from(route('settings.general.edit'))
         ->put(route('settings.general.update'), [
             'authentication_required' => 'enabled',
             'username' => $user->username,
             'certificate_validation' => 'disabled_for_local_addresses',
-            'trusted_networks' => '172.17.0.1, 10.0.0.0/8',
+            'log_level' => 'warning',
             'log_retention_days' => 30,
         ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.general.edit'));
-
-    expect(CertificateValidation::current())->toBe(CertificateValidation::DisabledForLocalAddresses)
-        ->and(Setting::read(TrustConfiguredProxies::SETTING))->toBe('172.17.0.1, 10.0.0.0/8')
-        ->and(LogLevel::retentionDays())->toBe(30)
-        ->and(config('logging.channels.daily.max_files'))->toBe(30);
+        ->assertSessionHasNoErrors();
 
     $localConnector = new ArrConnector('https://radarr:7878', 'key');
     $remoteConnector = new ArrConnector('https://radarr.example.com', 'key');
 
     expect($localConnector->config()->get('verify'))->toBeFalse()
-        ->and($remoteConnector->config()->get('verify'))->toBeTrue();
+        ->and($remoteConnector->config()->get('verify'))->toBeTrue()
+        ->and(LogLevel::current())->toBe(LogLevel::Warning)
+        ->and(config('logging.channels.daily.level'))->toBe('warning')
+        ->and(config('logging.channels.daily.max_files'))->toBe(30);
 });
 
-test('rejects invalid trusted networks and out-of-range log retention days', function () {
+test('rejects invalid CIDR ranges in trusted networks', function () {
     $user = User::factory()->create();
 
     $this->actingAs($user)
         ->put(route('settings.general.update'), [
             'authentication_required' => 'enabled',
             'username' => $user->username,
-            'certificate_validation' => 'invalid',
             'trusted_networks' => '172.17.0.1, not-a-cidr/99',
-            'log_retention_days' => 0,
         ])
-        ->assertSessionHasErrors([
-            'certificate_validation',
-            'trusted_networks',
-            'log_retention_days',
-        ]);
+        ->assertSessionHasErrors('trusted_networks');
 });

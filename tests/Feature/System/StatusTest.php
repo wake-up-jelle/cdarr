@@ -17,12 +17,6 @@ beforeEach(function () {
     config(['cdarr.ffmpeg' => PHP_BINARY, 'cdarr.ffprobe' => PHP_BINARY]);
 });
 
-test('guests can not reach the status page', function () {
-    auth()->logout();
-
-    $this->get(route('system.status'))->assertRedirect(route('login'));
-});
-
 test('shows the about details right away and health and disk space as deferred props', function () {
     Storage::fake();
     Storage::makeDirectory('config');
@@ -65,7 +59,7 @@ test('shows the about details right away and health and disk space as deferred p
         );
 });
 
-test('shares the health issue count and worst type for the sidebar badge', function () {
+test('shares the health issue count and worst severity for the sidebar badge', function () {
     config(['cdarr.ffprobe' => '/nowhere/ffprobe']);
 
     $this->get(route('system.status'))

@@ -10,33 +10,25 @@ beforeEach(function () {
     Storage::fake();
 });
 
-test('launches a child process for the oldest queued conversion, one at a time', function () {
+test('processes the oldest queued conversion, one at a time', function () {
     $first = Conversion::factory()->create();
     $second = Conversion::factory()->create();
     Conversion::factory()->create(['status' => ConversionStatus::Done]);
 
-    Process::fake();
+    Process::fake([
+        '*' => function (PendingProcess $process) {
+            Conversion::query()
+                ->whereKey((int) collect($process->command)->last())
+                ->update(['status' => ConversionStatus::Done]);
+
+            return Process::result();
+        },
+    ]);
 
     $this->artisan('cdarr:encoder', ['--once' => true])->assertSuccessful();
 
-    Process::assertRan(fn (PendingProcess $process): bool => $process->command === [
-        PHP_BINARY,
-        base_path('artisan'),
-        'cdarr:process-conversion',
-        (string) $first->id,
-    ] && $process->timeout === 86400);
-
-    Process::assertNotRan(fn (PendingProcess $process): bool => in_array((string) $second->id, $process->command, true));
-});
-
-test('does nothing when no conversions are queued', function () {
-    Conversion::factory()->create(['status' => ConversionStatus::Done]);
-
-    Process::fake();
-
-    $this->artisan('cdarr:encoder', ['--once' => true])->assertSuccessful();
-
-    Process::assertNothingRan();
+    expect($first->fresh()?->status)->toBe(ConversionStatus::Done)
+        ->and($second->fresh()?->status)->toBe(ConversionStatus::Queued);
 });
 
 test('marks the conversion failed and removes the partial file if the child process crashes while converting', function () {

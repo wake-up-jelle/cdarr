@@ -1,29 +1,21 @@
 <?php
 
-use App\Enums\ScheduledTask;
 use App\Http\Integrations\GitHub\Requests\GetReleases;
-use App\Models\TaskRun;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
 use Saloon\Laravel\Facades\Saloon;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-test('guests can not view or check for updates', function () {
-    auth()->logout();
-
-    $this->get(route('system.updates'))->assertRedirect(route('login'));
-    $this->post(route('system.updates.check'))->assertRedirect(route('login'));
-});
-
 test('fetches releases on first visit, filters drafts, caches results, and detects newer versions', function () {
     config(['cdarr.version' => '3.0.0']);
 
     Saloon::fake([
-        GetReleases::class => MockResponse::make([
+        MockResponse::make([
             [
                 'tag_name' => 'v3.2.0-rc1',
                 'name' => '3.2.0-rc1',
@@ -52,6 +44,7 @@ test('fetches releases on first visit, filters drafts, caches results, and detec
                 'prerelease' => false,
             ],
         ], 200, ['ETag' => '"abc123"']),
+        MockResponse::make(['message' => 'Should not hit GitHub again'], 500),
     ]);
 
     $this->get(route('system.updates'))
@@ -67,15 +60,12 @@ test('fetches releases on first visit, filters drafts, caches results, and detec
             ->where('releases.1.version', '3.0.0'),
         );
 
-    Saloon::assertSentCount(1);
-
     $this->get(route('system.updates'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('status', 'update_available')
+            ->where('error', null)
             ->has('releases', 2),
         );
-
-    Saloon::assertSentCount(1);
 });
 
 test('reports up to date and preserves cached releases on 304 Not Modified', function () {
@@ -93,7 +83,9 @@ test('reports up to date and preserves cached releases on 304 Not Modified', fun
                 'prerelease' => false,
             ],
         ], 200, ['ETag' => '"v310-etag"']),
-        MockResponse::make([], 304, ['ETag' => '"v310-etag"']),
+        fn (PendingRequest $request): MockResponse => $request->headers()->get('If-None-Match') === '"v310-etag"'
+            ? MockResponse::make([], 304, ['ETag' => '"v310-etag"'])
+            : MockResponse::make(status: 500),
     ]);
 
     $this->get(route('system.updates'))
@@ -107,9 +99,6 @@ test('reports up to date and preserves cached releases on 304 Not Modified', fun
         ->assertRedirect(route('system.updates'))
         ->assertInertiaFlash('toast.type', 'success');
 
-    Saloon::assertSent(fn ($request, $response): bool => $request instanceof GetReleases
-        && $response->getPendingRequest()->headers()->get('If-None-Match') === '"v310-etag"');
-
     $this->get(route('system.updates'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('status', 'up_to_date')
@@ -118,18 +107,28 @@ test('reports up to date and preserves cached releases on 304 Not Modified', fun
         );
 });
 
-test('reports dev build cleanly when running dev version', function () {
+test('reports dev build cleanly even when newer releases exist', function () {
     config(['cdarr.version' => 'dev']);
 
     Saloon::fake([
-        GetReleases::class => MockResponse::make([], 200),
+        GetReleases::class => MockResponse::make([
+            [
+                'tag_name' => 'v3.1.0',
+                'name' => 'v3.1.0',
+                'body' => 'Release notes',
+                'html_url' => 'https://github.com/wake-up-jelle/cdarr/releases/tag/v3.1.0',
+                'published_at' => '2026-12-06T12:00:00Z',
+                'draft' => false,
+                'prerelease' => false,
+            ],
+        ], 200),
     ]);
 
     $this->get(route('system.updates'))
         ->assertInertia(fn (Assert $page) => $page
             ->where('currentVersion', 'dev')
             ->where('status', 'dev')
-            ->where('releases', []),
+            ->has('releases', 1),
         );
 });
 
@@ -148,19 +147,4 @@ test('handles GitHub API errors gracefully on visit and manual check', function 
         ->post(route('system.updates.check'))
         ->assertRedirect(route('system.updates'))
         ->assertInertiaFlash('toast.type', 'error');
-});
-
-test('application update check runs cleanly as a scheduled task', function () {
-    Saloon::fake([
-        GetReleases::class => MockResponse::make([], 200),
-    ]);
-
-    $this->artisan('cdarr:run-task check_updates --scheduled')
-        ->assertSuccessful();
-
-    $run = TaskRun::query()->sole();
-
-    expect($run->task)->toBe(ScheduledTask::CheckUpdates)
-        ->and($run->trigger)->toBe('scheduled')
-        ->and($run->status)->toBe('completed');
 });

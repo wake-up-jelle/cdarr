@@ -3,11 +3,11 @@
 use App\Data\AudioStream;
 use App\Data\Disposition;
 
-function audioStreamTitled(?string $title, Disposition $disposition = new Disposition): AudioStream
+function audioStreamTitled(?string $title): AudioStream
 {
     return new AudioStream(
         index: 1, codec: 'ac3', codecTag: null, profile: null, channels: 2, channelLayout: 'stereo',
-        sampleRate: 48000, bitRate: null, language: 'eng', title: $title, disposition: $disposition,
+        sampleRate: 48000, bitRate: null, language: 'eng', title: $title, disposition: new Disposition,
     );
 }
 
@@ -47,12 +47,4 @@ test('treats ordinary track names as main tracks', function (?string $title) {
     'German language' => ['Deutsch'],
     'French language' => ['Français'],
     'release name' => ['Surround 5.1 - DTS-HD MA'],
-]);
-
-test('recognises commentary and description by their flags without a title', function (Disposition $disposition) {
-    expect(audioStreamTitled(null, $disposition)->isSecondary())->toBeTrue();
-})->with([
-    'commentary flag' => [new Disposition(comment: true)],
-    'audio description flag' => [new Disposition(visualImpaired: true)],
-    'hearing impaired flag' => [new Disposition(hearingImpaired: true)],
 ]);

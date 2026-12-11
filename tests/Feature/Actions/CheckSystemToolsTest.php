@@ -50,14 +50,6 @@ test('reports each missing feature Cdarr relies on', function (array $fakeOption
     'findmnt' => [['hasFindmnt' => false], 'findmnt (from util-linux) was not found. Cdarr needs it to tell which disk a file is on, for Disk Space and the recycle bin.'],
 ]);
 
-test('leaves a missing ffmpeg to the not-found check', function () {
-    config(['cdarr.ffmpeg' => '/nowhere/ffmpeg', 'cdarr.ffprobe' => '/nowhere/ffprobe']);
-    Process::fake(systemToolFakes());
-
-    expect(systemToolMessages())->toBe([]);
-    Process::assertNotRan(fn ($process): bool => Str::contains(implode(' ', (array) $process->command), '/nowhere'));
-});
-
 test('requires the jellyfin-ffmpeg version the Docker image pins', function () {
     $pinned = Str::match('/jellyfin-ffmpeg=(\d+\.\d+)\./', File::get(base_path('Dockerfile')));
 

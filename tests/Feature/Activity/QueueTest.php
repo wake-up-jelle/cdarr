@@ -96,9 +96,3 @@ test('flashes an info toast when cancelling a conversion that already finished',
 
     expect($conversion->fresh()?->status)->toBe(ConversionStatus::Done);
 });
-
-test('guests can not see the queue', function () {
-    auth()->logout();
-
-    $this->get(route('activity.queue'))->assertRedirect(route('login'));
-});

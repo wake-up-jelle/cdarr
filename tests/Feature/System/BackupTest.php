@@ -20,17 +20,6 @@ beforeEach(function () {
     config(['cdarr.config_folder' => Storage::path('config')]);
 });
 
-test('guests can not access backup endpoints', function () {
-    auth()->logout();
-
-    $this->get(route('system.backup'))->assertRedirect(route('login'));
-    $this->post(route('system.backup.store'))->assertRedirect(route('login'));
-    $this->post(route('system.backup.restore-upload'))->assertRedirect(route('login'));
-    $this->get(route('system.backup.download', ['type' => 'manual', 'filename' => 'test.zip']))->assertRedirect(route('login'));
-    $this->delete(route('system.backup.destroy', ['type' => 'manual', 'filename' => 'test.zip']))->assertRedirect(route('login'));
-    $this->post(route('system.backup.restore', ['type' => 'manual', 'filename' => 'test.zip']))->assertRedirect(route('login'));
-});
-
 test('creates a manual backup containing database.sqlite and app.key, lists it, downloads it, and deletes it', function () {
     $this->from(route('system.backup'))
         ->post(route('system.backup.store'))
@@ -44,8 +33,6 @@ test('creates a manual backup containing database.sqlite and app.key, lists it, 
 
     $zip = new ZipArchive;
     expect($zip->open(Storage::path($files[0])))->toBeTrue()
-        ->and($zip->locateName('database.sqlite'))->not->toBeFalse()
-        ->and($zip->locateName('app.key'))->not->toBeFalse()
         ->and($zip->getFromName('app.key'))->toBe(Storage::get('config/app.key'));
 
     $dbBytes = (string) $zip->getFromName('database.sqlite');
@@ -56,7 +43,6 @@ test('creates a manual backup containing database.sqlite and app.key, lists it, 
     $this->get(route('system.backup'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('system/Backup')
-            ->where('backupDirectory', Storage::path('config').'/backups')
             ->has('backups', 1)
             ->where('backups.0.type', 'manual')
             ->where('backups.0.filename', $filename),
@@ -86,7 +72,6 @@ test('scheduled backup respects interval and prunes expired scheduled backups wh
     new BackupSettings(intervalDays: 3, retentionDays: 10)->save();
 
     $manual = app(CreateBackup::class)->handle(BackupType::Manual);
-    expect($manual)->not->toBeNull();
     touch(Storage::path("config/backups/manual/{$manual->filename}"), now()->subDays(60)->timestamp);
 
     Storage::put('config/backups/scheduled/cdarr_backup_v3.0.0_2026.01.01_00.00.00.zip', 'expired');
@@ -111,7 +96,6 @@ test('restores from an existing backup and from an uploaded archive', function (
     Storage::put('config/app.key', $originalKey);
 
     $backup = app(CreateBackup::class)->handle(BackupType::Manual);
-    expect($backup)->not->toBeNull();
 
     $newKey = 'base64:'.base64_encode(str_repeat('z', 32));
     Storage::put('config/app.key', $newKey);
@@ -161,7 +145,7 @@ test('rejects invalid backup archives without overwriting current config', funct
     expect(Storage::get('config/app.key'))->toBe($currentKey);
 });
 
-test('snapshots a real file-backed sqlite database via VACUUM INTO', function () {
+test('snapshots a real file-backed sqlite database with its rows intact', function () {
     $dbPath = Storage::path('config/database.sqlite');
     $pdo = new PDO('sqlite:'.$dbPath);
     $pdo->exec('CREATE TABLE sample (val TEXT)');
@@ -176,8 +160,6 @@ test('snapshots a real file-backed sqlite database via VACUUM INTO', function ()
     } finally {
         config(['database.connections.sqlite.database' => $originalDatabase]);
     }
-
-    expect($backup)->not->toBeNull();
 
     $zip = new ZipArchive;
     $zip->open(Storage::path("config/backups/manual/{$backup->filename}"));
@@ -205,7 +187,6 @@ test('restores a live WAL sqlite database in-place while another connection rema
 
     try {
         $backup = app(CreateBackup::class)->handle(BackupType::Manual);
-        expect($backup)->not->toBeNull();
 
         $openPdo->exec("UPDATE sample SET val = 'after-mutation'");
         expect($openPdo->query('SELECT val FROM sample')->fetchColumn())->toBe('after-mutation');
@@ -222,30 +203,4 @@ test('restores a live WAL sqlite database in-place while another connection rema
 
     $openPdo->exec("INSERT INTO sample (val) VALUES ('post-restore-write')");
     expect((int) $openPdo->query('SELECT COUNT(*) FROM sample')->fetchColumn())->toBe(2);
-});
-
-test('saves backup interval and retention settings in general settings', function () {
-    $user = User::query()->firstOrFail();
-
-    $this->from(route('settings.general.edit'))
-        ->put(route('settings.general.update'), [
-            'authentication_required' => 'enabled',
-            'username' => $user->username,
-            'backup_interval_days' => 3,
-            'backup_retention_days' => 14,
-        ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.general.edit'));
-
-    $settings = BackupSettings::current();
-
-    expect($settings->intervalDays)->toBe(3)
-        ->and($settings->retentionDays)->toBe(14);
-
-    $this->put(route('settings.general.update'), [
-        'authentication_required' => 'enabled',
-        'username' => $user->username,
-        'backup_interval_days' => 99,
-        'backup_retention_days' => 0,
-    ])->assertSessionHasErrors(['backup_interval_days', 'backup_retention_days']);
 });

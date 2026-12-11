@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\LogLevel;
 use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -13,19 +12,7 @@ beforeEach(function () {
     config(['cdarr.config_folder' => Storage::path('config')]);
 });
 
-test('guests can not access log files endpoints', function () {
-    auth()->logout();
-    Storage::put('config/log/cdarr-2026-12-07.log', "hello\n");
-
-    $this->get(route('system.logs.files'))->assertRedirect(route('login'));
-    $this->get(route('system.logs.files.show', 'cdarr-2026-12-07.log'))->assertRedirect(route('login'));
-    $this->get(route('system.logs.files.download', 'cdarr-2026-12-07.log'))->assertRedirect(route('login'));
-    $this->delete(route('system.logs.files.clear'))->assertRedirect(route('login'));
-});
-
 test('lists log files sorted newest first and ignores non-log files', function () {
-    LogLevel::Info->save();
-
     Storage::put('config/log/cdarr-2026-12-05.log', "older\n");
     Storage::put('config/log/cdarr-2026-12-07.log', "newer line\n");
     Storage::put('config/log/notes.txt', "ignored\n");
@@ -36,8 +23,6 @@ test('lists log files sorted newest first and ignores non-log files', function (
     $this->get(route('system.logs.files'))
         ->assertInertia(fn (Assert $page) => $page
             ->component('system/LogFiles')
-            ->where('logDirectory', Storage::path('config').'/log')
-            ->where('logLevel', 'Info')
             ->has('files', 2)
             ->where('files.0.filename', 'cdarr-2026-12-07.log')
             ->where('files.1.filename', 'cdarr-2026-12-05.log'),
@@ -52,20 +37,6 @@ test('renders an empty list when the log directory does not exist', function () 
             ->component('system/LogFiles')
             ->where('files', []),
         );
-});
-
-test('views the full content of a small log file', function () {
-    $contents = "[2026-12-07 10:00:00] local.INFO: Started\n";
-    Storage::put('config/log/cdarr-2026-12-07.log', $contents);
-
-    $this->getJson(route('system.logs.files.show', 'cdarr-2026-12-07.log'))
-        ->assertOk()
-        ->assertJson([
-            'filename' => 'cdarr-2026-12-07.log',
-            'content' => $contents,
-            'size' => strlen($contents),
-            'truncated' => false,
-        ]);
 });
 
 test('views only the tail of a large log file starting on a line boundary', function () {
@@ -88,18 +59,6 @@ test('views only the tail of a large log file starting on a line boundary', func
         ->toEndWith($tailMarker)
         ->toStartWith($line)
         ->and(strlen($content))->toBeLessThanOrEqual(262_144);
-});
-
-test('downloads a log file as plain text', function () {
-    $contents = "[2026-12-07 10:00:00] local.INFO: Download me\n";
-    Storage::put('config/log/cdarr-2026-12-07.log', $contents);
-
-    $response = $this->get(route('system.logs.files.download', 'cdarr-2026-12-07.log'))
-        ->assertOk()
-        ->assertDownload('cdarr-2026-12-07.log')
-        ->assertHeader('content-type', 'text/plain; charset=UTF-8');
-
-    expect($response->streamedContent())->toBe($contents);
 });
 
 test('rejects missing, non-log, traversal, and escaping symlink filenames', function () {

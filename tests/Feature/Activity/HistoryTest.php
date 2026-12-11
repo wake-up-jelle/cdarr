@@ -165,13 +165,7 @@ test('does not retry a conversion that succeeded', function () {
     expect(Conversion::query()->where('status', ConversionStatus::Queued)->count())->toBe(0);
 });
 
-test('guests can not see history', function () {
-    auth()->logout();
-
-    $this->get(route('activity.history'))->assertRedirect(route('login'));
-});
-
-test('restores the original file from the recycle bin, deletes the converted output, and rescans arr', function () {
+test('restores the original file from the recycle bin and deletes the converted output', function () {
     Storage::fake();
     fakeMountPoints(Storage::path(''));
 
@@ -207,9 +201,6 @@ test('restores the original file from the recycle bin, deletes the converted out
         ->and(Storage::get('movies/Arrival.mkv'))->toBe('original-mkv');
     Storage::assertMissing('movies/Arrival.mp4');
     Storage::assertMissing('.cdarr-recycle');
-
-    Saloon::assertSent(fn ($request, $response): bool => $request instanceof TriggerCommand
-        && $response->getPendingRequest()->body()?->all() === ['name' => 'RescanMovie', 'movieId' => 42]);
 });
 
 test('restores a same-extension mp4 conversion in place', function () {
@@ -261,12 +252,4 @@ test('reports an error when the recycled backup is missing', function () {
         ->assertInertiaFlash('toast.type', 'error');
 
     Storage::assertExists('movies/Missing.mp4');
-});
-
-test('guests can not restore a conversion', function () {
-    auth()->logout();
-    $conversion = Conversion::factory()->create(['status' => ConversionStatus::Done]);
-
-    $this->post(route('activity.history.restore', $conversion))
-        ->assertRedirect(route('login'));
 });

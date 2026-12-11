@@ -1,6 +1,5 @@
 <?php
 
-use App\Actions\CheckSystemHealth;
 use App\Actions\MapArrPath;
 use App\Http\Integrations\Arr\Requests\GetApiInfo;
 use App\Http\Integrations\Arr\Requests\GetNotifications;
@@ -40,53 +39,7 @@ test('maps remote and local paths on directory boundaries using the longest matc
         ->and($mapper->toRemote($radarr, '/data/movies/Arrival (2016)/Arrival.mkv'))->toBe('/movies/Arrival (2016)/Arrival.mkv');
 });
 
-test('adds, lists, updates and deletes a remote path mapping when local path exists', function () {
-    Storage::fake();
-    Storage::makeDirectory('movies');
-    Storage::makeDirectory('movies-4k');
-    $localMovies = Storage::path('movies');
-    $local4k = Storage::path('movies-4k');
-
-    $radarr = ArrConnection::factory()->create(['name' => 'Radarr 4K']);
-
-    $this->post(route('settings.arr.path-mappings.store', 'radarr'), [
-        'arr_connection_id' => $radarr->id,
-        'remote_path' => '/movies/',
-        'local_path' => "{$localMovies}/",
-    ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect();
-
-    $mapping = ArrPathMapping::query()->sole();
-    expect($mapping->remote_path)->toBe('/movies')
-        ->and($mapping->local_path)->toBe($localMovies);
-
-    $this->get(route('settings.arr.index', 'radarr'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->has('pathMappings', 1)
-            ->where('pathMappings.0.connectionName', 'Radarr 4K')
-            ->where('pathMappings.0.remotePath', '/movies')
-            ->where('pathMappings.0.localPath', $localMovies),
-        );
-
-    $this->put(route('settings.arr.path-mappings.update', ['radarr', $mapping]), [
-        'arr_connection_id' => $radarr->id,
-        'remote_path' => '/movies-4k',
-        'local_path' => $local4k,
-    ])
-        ->assertSessionHasNoErrors()
-        ->assertRedirect();
-
-    expect($mapping->fresh()?->remote_path)->toBe('/movies-4k')
-        ->and($mapping->fresh()?->local_path)->toBe($local4k);
-
-    $this->delete(route('settings.arr.path-mappings.destroy', ['radarr', $mapping]))
-        ->assertRedirect();
-
-    expect(ArrPathMapping::query()->count())->toBe(0);
-});
-
-test('validates that local path exists, is not root, and remote path is unique per connection', function () {
+test('validates local path existence, non-root, per-connection uniqueness, and trims trailing slashes', function () {
     Storage::fake();
     Storage::makeDirectory('movies');
     $localMovies = Storage::path('movies');
@@ -120,11 +73,16 @@ test('validates that local path exists, is not root, and remote path is unique p
 
     $this->post(route('settings.arr.path-mappings.store', 'radarr'), [
         'arr_connection_id' => $radarr2->id,
-        'remote_path' => '/movies',
-        'local_path' => $localMovies,
+        'remote_path' => '/movies/',
+        'local_path' => "{$localMovies}/",
     ])->assertSessionHasNoErrors();
 
-    expect(ArrPathMapping::query()->count())->toBe(2);
+    $this->get(route('settings.arr.index', 'radarr'))
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('pathMappings', 2)
+            ->where('pathMappings.1.remotePath', '/movies')
+            ->where('pathMappings.1.localPath', $localMovies),
+        );
 });
 
 test('does not touch path mappings through the page of the other arr', function () {
@@ -246,12 +204,16 @@ test('reports a mapping whose local folder is gone, or whose arr can not be reac
         );
 });
 
-test('loading the settings page re-checks its connections so the sidebar badge follows mapping changes', function () {
+test('loading the settings page re-checks its connections so the sidebar badge clears after fixing a mapping', function () {
     Storage::fake();
     Storage::makeDirectory('data/tv');
+    $localTv = Storage::path('data/tv');
+    config(['cdarr.ffmpeg' => PHP_BINARY, 'cdarr.ffprobe' => PHP_BINARY, 'cdarr.ffmpeg_version' => '7.1']);
 
     $sonarr = ArrConnection::factory()->sonarr()->create(['name' => 'Sonarr']);
+    $mapping = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/series', 'local_path' => $localTv]);
 
+    Process::fake(systemToolFakes());
     Saloon::fake([
         GetApiInfo::class => MockResponse::make(['current' => 'v3']),
         GetSystemStatus::class => MockResponse::make(['appName' => 'Sonarr', 'instanceName' => 'Sonarr', 'version' => '4.0.0']),
@@ -259,29 +221,21 @@ test('loading the settings page re-checks its connections so the sidebar badge f
         GetNotifications::class => MockResponse::make([]),
     ]);
 
-    $checkSystemHealth = app(CheckSystemHealth::class);
-    Process::fake(systemToolFakes());
-    $checkSystemHealth->handle();
-    $rootFolderErrors = fn (): array => $checkSystemHealth->latest()->pluck('message')->filter(fn (string $message): bool => str_contains($message, 'root folder'))->values()->all();
-
-    expect($rootFolderErrors())->toBe(['Sonarr root folder /tv does not exist inside Cdarr. Likely missing remote path mapping; review your remote path mappings and container volume settings.']);
-
-    $unmapped = $rootFolderErrors();
-    $mapping = ArrPathMapping::factory()->create(['arr_connection_id' => $sonarr->id, 'remote_path' => '/series', 'local_path' => Storage::path('data/tv')]);
-    $loadSettingsPage = fn () => $this->get(route('settings.arr.index', 'sonarr'))
+    $this->get(route('settings.arr.index', 'sonarr'))
         ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload->has('pathMappingStatuses')));
 
-    expect($rootFolderErrors())->toBe($unmapped);
+    $this->get(route('activity.queue'))
+        ->assertInertia(fn (Assert $page) => $page->where('systemHealth.type', 'error'));
 
-    $loadSettingsPage();
+    $this->put(route('settings.arr.path-mappings.update', ['sonarr', $mapping]), [
+        'arr_connection_id' => $sonarr->id,
+        'remote_path' => '/tv',
+        'local_path' => $localTv,
+    ])->assertSessionHasNoErrors();
 
-    expect($rootFolderErrors())->toBe($unmapped);
+    $this->get(route('settings.arr.index', 'sonarr'))
+        ->assertInertia(fn (Assert $page) => $page->loadDeferredProps(fn (Assert $reload) => $reload->where("pathMappingStatuses.{$mapping->id}.state", 'ok')));
 
-    $mapping->update(['remote_path' => '/tv']);
-
-    expect($rootFolderErrors())->toBe($unmapped);
-
-    $loadSettingsPage();
-
-    expect($rootFolderErrors())->toBe([]);
+    $this->get(route('activity.queue'))
+        ->assertInertia(fn (Assert $page) => $page->where('systemHealth.type', 'warning'));
 });

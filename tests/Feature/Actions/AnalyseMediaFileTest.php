@@ -3,6 +3,8 @@
 use App\Actions\AnalyseMediaFile;
 use Illuminate\Support\Facades\Storage;
 
+pest()->group('ffmpeg');
+
 beforeEach(function () {
     Storage::fake();
 

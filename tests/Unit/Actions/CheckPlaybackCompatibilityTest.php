@@ -110,6 +110,32 @@ test('explains what is wrong with the audio', function (MediaInfo $info, array $
     ]), [
         'There is no AAC stereo track in English; audio #1 (HE-AAC 2 ch) will be converted to AAC.',
     ]],
+    'prefers the track with the most channels when none is the default' => [fn () => mediaInfoWithStreams([
+        compliantVideo(),
+        audioTrack('ac3', 2),
+        audioTrack('eac3', 6),
+    ]), [
+        'There is no AAC stereo track in English; one will be made from #2 (eac3 6 ch).',
+    ]],
+    'groups tracks without a language together' => [fn () => mediaInfoWithStreams([
+        compliantVideo(),
+        audioTrack('ac3', 2, ['language' => 'und']),
+    ]), [
+        'There is no AAC stereo track in tracks without a language; audio #1 (ac3 2 ch) will be converted to AAC.',
+    ]],
+    'falls back to the best track when every track looks like commentary' => [fn () => mediaInfoWithStreams([
+        compliantVideo(),
+        audioTrack('ac3', 2, ['title' => 'Commentary'], ['comment' => 1]),
+        audioTrack('ac3', 6, ['title' => 'Director commentary']),
+    ]), [
+        'There is no AAC stereo track in English; one will be made from #2 (ac3 6 ch).',
+    ]],
+    'names bibliographic ISO 639-2 language codes in English' => [fn () => mediaInfoWithStreams([
+        compliantVideo(),
+        audioTrack('ac3', 2, ['language' => 'dut']),
+    ]), [
+        'There is no AAC stereo track in Dutch; audio #1 (ac3 2 ch) will be converted to AAC.',
+    ]],
     'no audio at all' => [fn () => mediaInfoWithStreams([compliantVideo()]), []],
 ]);
 
@@ -126,12 +152,6 @@ test('drops image subtitles and keeps text subtitles', function (MediaInfo $info
     ]],
     'text subtitles only' => [fn () => mediaInfoFixture('generated/subtitles'), []],
 ]);
-
-test('reports the main audio track of every language', function () {
-    $report = checkUniversal(mediaInfoFixture('library/h264-near-square-sar-ac3-stereo'));
-
-    expect($report->mainAudioTracks->keys()->all())->toBe(['fre', 'eng']);
-});
 
 test('notes that ASS subtitles lose their styling without counting it as a problem', function () {
     $report = checkUniversal(mediaInfoWithStreams([

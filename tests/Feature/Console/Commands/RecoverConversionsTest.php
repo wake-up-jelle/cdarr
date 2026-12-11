@@ -50,6 +50,7 @@ test('requeues a conversion that was interrupted while verifying', function () {
 });
 
 test('cancels an interrupted conversion when cancellation was already requested', function () {
+    $this->travelTo(now()->startOfSecond());
     Storage::put('movie.mkv', 'original');
     Storage::put('.movie.mp4.partial', 'half');
     $conversion = Conversion::factory()->converting()->create([
@@ -60,7 +61,7 @@ test('cancels an interrupted conversion when cancellation was already requested'
     $this->artisan('cdarr:recover-conversions')->assertSuccessful();
 
     expect($conversion->fresh()?->status)->toBe(ConversionStatus::Cancelled)
-        ->and($conversion->fresh()?->finished_at)->not->toBeNull();
+        ->and($conversion->fresh()?->finished_at?->equalTo(now()))->toBeTrue();
     Storage::assertMissing('.movie.mp4.partial');
     Storage::assertExists('movie.mkv');
 });

@@ -40,6 +40,14 @@ Use what Laravel offers before plain PHP. When a framework helper does the job, 
 
 Plain PHP is fine where Laravel has nothing equivalent, such as `in_array` on a short constant list, maths in calculations (`abs`, `intdiv`, `min`, `max`), `json_decode`, and binary data. `Str` counts multibyte characters, so byte-level work (`strlen`, `substr`, `unpack`) and partial reads of large files (`SplFileObject`) stay plain PHP.
 
+## Tests
+- For new features and non-trivial bug fixes, use the `tdd` skill (agree on seams before writing tests).
+- Outside that: verify your work with scratch runs; don't commit tests whose only purpose is to confirm what you just wrote.
+- Commit a test only if it would catch a realistic regression a future change could cause.
+- No asserting on mocks, private methods, or "is not null". Skip trivial getters, framework glue, and type-guaranteed cases.
+- Bug fix = one regression test that fails without the fix.
+- If you think more tests are warranted, list them and ask instead of writing them.
+
 ## Comments
 
 No comments by default. Code should explain itself through names, types and structure. If a piece of code needs a comment to be understood, improve the code instead.

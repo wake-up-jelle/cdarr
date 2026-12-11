@@ -2,6 +2,7 @@
 
 use App\Actions\BuildFfmpegCommand;
 use App\Actions\CheckPlaybackCompatibility;
+use App\Actions\ParseFfprobeOutput;
 use App\Actions\PickMainAudioTracks;
 use App\Actions\PlanAudioTracks;
 use App\Actions\PlanSubtitleTracks;
@@ -46,15 +47,6 @@ test('matches the recorded command for every fixture', function (string $fixture
     ->values()
     ->all());
 
-test('copies the video only when the check finds nothing wrong with it', function (string $fixture, string $codec) {
-    $command = buildCommand(mediaInfoFixture($fixture));
-
-    expect(option($command, '-c:v:0'))->toBe($codec);
-})->with([
-    'H.264 with DTS audio' => ['library/h264-dts', 'copy'],
-    'HEVC' => ['library/hevc-8bit-pgs', 'libx264'],
-]);
-
 test('numbers every track option by its output position, after dropped tracks are skipped', function () {
     $command = buildCommand(mediaInfoWithStreams([
         compliantVideo(),
@@ -72,12 +64,91 @@ test('numbers every track option by its output position, after dropped tracks ar
         ->and($command->steps->all())->toContain("Drop subtitle #2 (hdmv_pgs_subtitle): MP4 can't hold image subtitles.");
 });
 
-test('writes an MP4 with faststart, chapters and metadata', function () {
-    $command = buildCommand(mediaInfoFixture('library/h264-dts'));
+test('promotes an existing AAC stereo track to default and demotes the surround track', function () {
+    $command = buildCommand(mediaInfoWithStreams([
+        compliantVideo(),
+        audioTrack('eac3', 6, disposition: ['default' => 1]),
+        audioTrack('aac', 2),
+    ]));
 
-    expect($command->arguments->take(4)->all())->toBe(['-hide_banner', '-nostdin', '-i', 'in.mkv'])
-        ->and($command->arguments->take(-9)->values()->all())->toBe(['-map_metadata', '0', '-map_chapters', '0', '-movflags', '+faststart', '-f', 'mp4', 'out.mp4']);
+    expect($command->arguments->filter(fn (string $argument): bool => Str::startsWith($argument, '0:'))->values()->all())->toBe(['0:0', '0:2', '0:1'])
+        ->and(option($command, '-c:a:0'))->toBe('copy')
+        ->and(option($command, '-disposition:a:0'))->toBe('default')
+        ->and(option($command, '-c:a:1'))->toBe('copy')
+        ->and(option($command, '-disposition:a:1'))->toBe('0');
 });
+
+test('makes an AAC stereo track next to a surround main track and converts unsupported audio codecs', function () {
+    $command = buildCommand(mediaInfoWithStreams([
+        compliantVideo(),
+        [...audioTrack('truehd', 8), 'sample_rate' => '96000'],
+        audioTrack('dts', 2, ['title' => 'Commentary'], ['comment' => 1]),
+    ]));
+
+    expect($command->arguments->filter(fn (string $argument): bool => Str::startsWith($argument, '0:'))->values()->all())->toBe(['0:0', '0:1', '0:1', '0:2'])
+        ->and(option($command, '-c:a:0'))->toBe('aac')
+        ->and(option($command, '-ac:a:0'))->toBe('2')
+        ->and(option($command, '-ar:a:0'))->toBe('48000')
+        ->and(option($command, '-metadata:s:a:0'))->toBe('handler_name=Stereo')
+        ->and(option($command, '-disposition:a:0'))->toBe('default')
+        ->and(option($command, '-c:a:1'))->toBe('ac3')
+        ->and(option($command, '-ac:a:1'))->toBe('6')
+        ->and(option($command, '-b:a:1'))->toBe('640k')
+        ->and(option($command, '-c:a:2'))->toBe('aac')
+        ->and(option($command, '-disposition:a:2'))->toBe('comment');
+});
+
+test('caps peaks by the output size, whatever the source bitrate', function (array $video, string $maxrate, string $level) {
+    $command = buildCommand(mediaInfoWithStreams([compliantVideo(['codec_name' => 'hevc', ...$video])]));
+
+    expect(option($command, '-maxrate:v:0'))->toBe($maxrate)
+        ->and(option($command, '-level:v:0'))->toBe($level);
+})->with([
+    'lean 1080p source' => [['bit_rate' => '800000'], '6000k', '4'],
+    'high-bitrate 4K scaled to 1080p' => [['width' => 3840, 'height' => 2160, 'bit_rate' => '40000000'], '6000k', '4'],
+    '720p' => [['width' => 1280, 'height' => 720], '3000k', '3.1'],
+    'DVD' => [['width' => 720, 'height' => 576], '1500k', '3'],
+]);
+
+test('resizes to fit 1920×1080 in either orientation, keeping even sizes', function (array $video, string $filter) {
+    $command = buildCommand(mediaInfoWithStreams([compliantVideo(['codec_name' => 'hevc', ...$video])]));
+
+    expect(option($command, '-filter:v:0'))->toBe($filter);
+})->with([
+    '4K landscape' => [['width' => 3840, 'height' => 2160], 'scale=1920:1080,format=yuv420p'],
+    '4K scope' => [['width' => 3840, 'height' => 1606], 'scale=1920:804,format=yuv420p'],
+    '4K portrait' => [['width' => 2160, 'height' => 3840], 'scale=1080:1920,format=yuv420p'],
+    'anamorphic DVD' => [['width' => 720, 'height' => 576, 'sample_aspect_ratio' => '64:45'], 'scale=1024:576,setsar=1,format=yuv420p'],
+    'already fits' => [['width' => 1280, 'height' => 720], 'format=yuv420p'],
+]);
+
+test('sizes rotated phone video by how it is shown, not how it is stored', function (int $rotation, string $filter) {
+    $info = new ParseFfprobeOutput()->handle([
+        'format' => ['filename' => 'phone.mov', 'format_name' => 'mov,mp4,m4a,3gp,3g2,mj2'],
+        'streams' => [['index' => 0, ...compliantVideo([
+            'codec_name' => 'hevc', 'width' => 3840, 'height' => 2160,
+            'side_data_list' => [['side_data_type' => 'Display Matrix', 'rotation' => $rotation]],
+        ])]],
+    ]);
+
+    $command = buildCommand($info);
+
+    expect(option($command, '-filter:v:0'))->toBe($filter);
+})->with([
+    'held upright' => [-90, 'scale=1080:1920,format=yuv420p'],
+    'held sideways' => [0, 'scale=1920:1080,format=yuv420p'],
+]);
+
+test('halves frame rates above 30 fps', function (string $frameRate, string $filter) {
+    $command = buildCommand(mediaInfoWithStreams([compliantVideo(['avg_frame_rate' => $frameRate])]));
+
+    expect(option($command, '-filter:v:0'))->toBe($filter);
+})->with([
+    '60 fps' => ['60/1', 'fps=30/1,format=yuv420p'],
+    '59.94 fps' => ['60000/1001', 'fps=30000/1001,format=yuv420p'],
+    '50 fps' => ['50/1', 'fps=25/1,format=yuv420p'],
+    '120 fps' => ['120/1', 'fps=30/1,format=yuv420p'],
+]);
 
 test('refuses a file without video', function () {
     buildCommand(mediaInfoWithStreams([audioTrack('aac', 2)]));

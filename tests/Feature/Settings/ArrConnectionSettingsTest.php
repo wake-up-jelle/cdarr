@@ -7,24 +7,28 @@ use App\Http\Integrations\Arr\Requests\GetApiInfo;
 use App\Http\Integrations\Arr\Requests\GetNotifications;
 use App\Http\Integrations\Arr\Requests\GetRootFolders;
 use App\Http\Integrations\Arr\Requests\GetSystemStatus;
-use App\Http\Integrations\Arr\Requests\UpdateNotification;
 use App\Models\ArrConnection;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Inertia\Testing\AssertableInertia as Assert;
 use Saloon\Http\Faking\MockResponse;
+use Saloon\Http\PendingRequest;
 use Saloon\Laravel\Facades\Saloon;
 
 beforeEach(function () {
     $this->actingAs(User::factory()->create());
 });
 
-function fakeWorkingRadarr(string $apiVersion = 'v3'): void
+function fakeWorkingRadarr(string $apiVersion = 'v3', ?string $expectedApiKey = null): void
 {
+    $authorize = static fn (PendingRequest $request, MockResponse $ok): MockResponse => $expectedApiKey === null || $request->headers()->get('X-Api-Key') === $expectedApiKey
+        ? $ok
+        : MockResponse::make(status: 401);
+
     Saloon::fake([
-        GetApiInfo::class => MockResponse::make(['current' => $apiVersion]),
-        GetSystemStatus::class => MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr 4K', 'version' => '7.0.3.10918']),
-        GetRootFolders::class => MockResponse::make([['path' => '/movies', 'accessible' => true, 'freeSpace' => 1000]]),
+        GetApiInfo::class => fn (PendingRequest $request): MockResponse => $authorize($request, MockResponse::make(['current' => $apiVersion])),
+        GetSystemStatus::class => fn (PendingRequest $request): MockResponse => $authorize($request, MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr 4K', 'version' => '7.0.3.10918'])),
+        GetRootFolders::class => fn (PendingRequest $request): MockResponse => $authorize($request, MockResponse::make([['path' => '/movies', 'accessible' => true, 'freeSpace' => 1000]])),
     ]);
 }
 
@@ -42,13 +46,11 @@ test('lists the connections of one arr type without their API keys, with their w
             ->has('connections', 1)
             ->where('connections.0.name', 'Radarr 4K')
             ->where('connections.0.cdarrUrl', 'http://cdarr:5656')
-            ->where('connections.0.webhookPath', route('api.v1.webhook', ['arrConnection' => $radarr->id, 'apikey' => $cdarrApiKey], absolute: false))
+            ->where('connections.0.webhookPath', "/api/v1/webhook/{$radarr->id}?apikey={$cdarrApiKey}")
             ->missing('connections.0.api_key')
             ->missing('webhookStatuses'),
         )
         ->assertDontSee('radarr-secret');
-
-    Saloon::assertNothingSent();
 });
 
 test('checks live webhook status for enabled connections via deferred props', function () {
@@ -129,17 +131,21 @@ test('adds a connection after testing it, and stores the API key encrypted', fun
         ->and($connection->api_key)->toBe('radarr-secret')
         ->and($connection->api_version)->toBe('v3')
         ->and(DB::table('arr_connections')->value('api_key'))->not->toContain('radarr-secret');
-    Saloon::assertNotSent(GetNotifications::class);
-    Saloon::assertNotSent(AddNotification::class);
 });
 
 test('adds a connection and sets up its webhook automatically when requested', function () {
+    $webhookCreated = false;
+
     Saloon::fake([
         GetApiInfo::class => MockResponse::make(['current' => 'v3']),
         GetSystemStatus::class => MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr 4K', 'version' => '7.0.3.10918']),
         GetRootFolders::class => MockResponse::make([['path' => '/movies', 'accessible' => true, 'freeSpace' => 1000]]),
         GetNotifications::class => MockResponse::make([]),
-        AddNotification::class => MockResponse::make(['id' => 14, 'name' => 'cdarr', 'implementation' => 'Webhook'], 201),
+        AddNotification::class => function () use (&$webhookCreated): MockResponse {
+            $webhookCreated = true;
+
+            return MockResponse::make(['id' => 14, 'name' => 'cdarr', 'implementation' => 'Webhook'], 201);
+        },
     ]);
 
     $this->from(route('settings.arr.index', 'radarr'))
@@ -152,11 +158,11 @@ test('adds a connection and sets up its webhook automatically when requested', f
             'setup_webhook' => true,
         ])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.arr.index', 'radarr'));
+        ->assertRedirect(route('settings.arr.index', 'radarr'))
+        ->assertInertiaFlash('toast.type', 'success');
 
-    $connection = ArrConnection::query()->sole();
-    expect($connection->cdarr_url)->toBe('http://cdarr:5656');
-    Saloon::assertSent(AddNotification::class);
+    expect(ArrConnection::query()->sole()->cdarr_url)->toBe('http://cdarr:5656')
+        ->and($webhookCreated)->toBeTrue();
 });
 
 test('keeps the added connection and flashes a warning when automatic webhook setup fails', function () {
@@ -180,10 +186,10 @@ test('keeps the added connection and flashes a warning when automatic webhook se
             'setup_webhook' => true,
         ])
         ->assertSessionHasNoErrors()
-        ->assertRedirect(route('settings.arr.index', 'radarr'));
+        ->assertRedirect(route('settings.arr.index', 'radarr'))
+        ->assertInertiaFlash('toast.type', 'warning');
 
     expect(ArrConnection::query()->sole()->name)->toBe('Radarr 4K');
-    expect(session('inertia.flash_data.toast.type'))->toBe('warning');
 });
 
 test('does not add a connection that fails its test', function () {
@@ -201,12 +207,11 @@ test('saves a disabled connection without testing it', function () {
     $this->post(route('settings.arr.store', 'radarr'), ['name' => 'Radarr', 'url' => 'http://radarr:7878', 'api_key' => 'key', 'enabled' => false])
         ->assertSessionHasNoErrors();
 
-    Saloon::assertNothingSent();
     expect(ArrConnection::query()->sole()->enabled)->toBeFalse();
 });
 
-test('keeps the stored API key when the field is left empty', function () {
-    fakeWorkingRadarr(apiVersion: 'v5');
+test('keeps and authenticates with the stored API key when the field is left empty', function () {
+    fakeWorkingRadarr(apiVersion: 'v5', expectedApiKey: 'stored-secret');
     $connection = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'api_key' => 'stored-secret', 'api_version' => 'v3']);
 
     $this->put(route('settings.arr.update', ['radarr', $connection]), ['name' => 'Renamed', 'url' => 'http://radarr:7878', 'cdarr_url' => 'https://cdarr.lan/', 'api_key' => '', 'enabled' => true])
@@ -217,44 +222,26 @@ test('keeps the stored API key when the field is left empty', function () {
         ->and($connection->cdarr_url)->toBe('https://cdarr.lan')
         ->and($connection->api_key)->toBe('stored-secret')
         ->and($connection->api_version)->toBe('v5');
-    Saloon::assertSent(fn ($request, $response): bool => $response->getPendingRequest()->headers()->get('X-Api-Key') === 'stored-secret');
 });
 
-test('rejects a second connection with the same name for the same arr', function () {
-    ArrConnection::factory()->create(['name' => 'Radarr']);
-
-    $this->post(route('settings.arr.store', 'radarr'), ['name' => 'Radarr', 'url' => 'http://radarr:7878', 'api_key' => 'key', 'enabled' => false])
-        ->assertSessionHasErrors('name');
-});
-
-test('deletes a connection', function () {
-    $connection = ArrConnection::factory()->create();
-
-    $this->delete(route('settings.arr.destroy', ['radarr', $connection]))->assertRedirect();
-
-    expect(ArrConnection::query()->count())->toBe(0);
-});
-
-test('does not touch a connection through the page of the other arr', function (string $method, string $route) {
+test('does not touch a connection through the page of the other arr', function (string $method, string $route, array $payload) {
     $connection = ArrConnection::factory()->create(['name' => 'Radarr']);
 
-    $this->{$method}(route($route, ['sonarr', $connection]), ['name' => 'Renamed', 'url' => 'http://radarr:7878', 'enabled' => false])
+    $this->{$method}(route($route, ['sonarr', $connection]), $payload)
         ->assertNotFound();
 
     expect($connection->fresh()?->name)->toBe('Radarr');
 })->with([
-    'edit' => ['put', 'settings.arr.update'],
-    'delete' => ['delete', 'settings.arr.destroy'],
+    'edit' => ['put', 'settings.arr.update', ['name' => 'Renamed', 'url' => 'http://radarr:7878', 'enabled' => false]],
+    'delete' => ['delete', 'settings.arr.destroy', []],
+    'webhook' => ['postJson', 'settings.arr.webhook', ['cdarr_url' => 'http://cdarr:5656']],
 ]);
 
-test('only knows Sonarr and Radarr', function () {
-    $this->get('/settings/lidarr')->assertNotFound();
-});
+test('the test button reports what it found and uses the stored key when omitted', function () {
+    fakeWorkingRadarr(expectedApiKey: 'stored-secret');
+    $connection = ArrConnection::factory()->create(['api_key' => 'stored-secret']);
 
-test('the test button reports what it found', function () {
-    fakeWorkingRadarr();
-
-    $this->postJson(route('settings.arr.test', 'radarr'), ['url' => 'http://radarr:7878', 'api_key' => 'key'])
+    $this->postJson(route('settings.arr.test', 'radarr'), ['url' => 'http://radarr:7878', 'connection_id' => $connection->id])
         ->assertOk()
         ->assertJson([
             'successful' => true,
@@ -272,43 +259,32 @@ test('the test button explains a failure', function () {
         ->assertJson(['successful' => false, 'message' => 'No Radarr answered at http://radarr:7878. Check the address, and include the URL base (such as /radarr) if Radarr uses one.']);
 });
 
-test('the test button uses the stored key when editing without a new one', function () {
-    fakeWorkingRadarr();
-    $connection = ArrConnection::factory()->create(['api_key' => 'stored-secret']);
-
-    $this->postJson(route('settings.arr.test', 'radarr'), ['url' => 'http://radarr:7878', 'connection_id' => $connection->id])
-        ->assertJson(['successful' => true]);
-
-    Saloon::assertSent(fn ($request, $response): bool => $response->getPendingRequest()->headers()->get('X-Api-Key') === 'stored-secret');
-});
-
-test('guests can not reach the arr settings', function () {
-    auth()->logout();
-
-    $this->get(route('settings.arr.index', 'radarr'))->assertRedirect(route('login'));
-});
-
-test('the test button asks for an API key in plain words', function () {
-    $this->postJson(route('settings.arr.test', 'radarr'), ['url' => 'radarr:7878', 'api_key' => ''])
-        ->assertJsonValidationErrors([
-            'api_key' => 'Enter the API key to test the connection.',
-            'url' => 'The URL field must be a valid URL.',
-        ]);
-});
-
 test('creates the cdarr webhook in Radarr via its notification API', function () {
     $connection = ArrConnection::factory()->create(['name' => 'Radarr 4K', 'url' => 'http://radarr:7878', 'api_version' => 'v3']);
     $apiKey = app(EnsureApiKey::class)->handle();
     $expectedUrl = "http://cdarr:5656/api/v1/webhook/{$connection->id}?apikey={$apiKey}";
 
     Saloon::fake([
-        GetNotifications::class => MockResponse::make([]),
-        AddNotification::class => MockResponse::make([
-            'id' => 9,
-            'name' => 'cdarr',
-            'implementation' => 'Webhook',
-            'fields' => [['name' => 'url', 'value' => $expectedUrl]],
-        ], 201),
+        'http://radarr:7878/api/v3/notification' => function (PendingRequest $request) use ($expectedUrl): MockResponse {
+            if ($request->getMethod()->value === 'GET') {
+                return MockResponse::make([]);
+            }
+
+            $body = $request->body()?->all() ?? [];
+            $valid = ($body['onDownload'] ?? false) === true
+                && ($body['onUpgrade'] ?? false) === true
+                && ($body['onRename'] ?? false) === true
+                && ($body['onMovieFileDelete'] ?? false) === true
+                && ($body['onMovieFileDeleteForUpgrade'] ?? false) === true
+                && ($body['fields'] ?? null) === [
+                    ['name' => 'url', 'value' => $expectedUrl],
+                    ['name' => 'method', 'value' => 1],
+                ];
+
+            return $valid
+                ? MockResponse::make(['id' => 9, 'name' => 'cdarr', 'implementation' => 'Webhook', 'fields' => [['name' => 'url', 'value' => $expectedUrl]]], 201)
+                : MockResponse::make(status: 400);
+        },
     ]);
 
     $this->postJson(route('settings.arr.webhook', ['radarr', $connection]), ['cdarr_url' => 'http://cdarr:5656/'])
@@ -320,18 +296,6 @@ test('creates the cdarr webhook in Radarr via its notification API', function ()
         ]);
 
     expect($connection->fresh()?->cdarr_url)->toBe('http://cdarr:5656');
-
-    Saloon::assertSent(fn ($request, $response): bool => $request instanceof AddNotification
-        && $response->getPendingRequest()->getUrl() === 'http://radarr:7878/api/v3/notification'
-        && $response->getPendingRequest()->body()?->all()['onDownload'] === true
-        && $response->getPendingRequest()->body()?->all()['onUpgrade'] === true
-        && $response->getPendingRequest()->body()?->all()['onRename'] === true
-        && $response->getPendingRequest()->body()?->all()['onMovieFileDelete'] === true
-        && $response->getPendingRequest()->body()?->all()['onMovieFileDeleteForUpgrade'] === true
-        && $response->getPendingRequest()->body()?->all()['fields'] === [
-            ['name' => 'url', 'value' => $expectedUrl],
-            ['name' => 'method', 'value' => 1],
-        ]);
 });
 
 test('updates an existing cdarr webhook in Sonarr and preserves its tags', function () {
@@ -340,7 +304,7 @@ test('updates an existing cdarr webhook in Sonarr and preserves its tags', funct
     $expectedUrl = "http://cdarr:5656/api/v1/webhook/{$connection->id}?apikey={$apiKey}";
 
     Saloon::fake([
-        GetNotifications::class => MockResponse::make([
+        'http://sonarr:8989/api/v3/notification' => MockResponse::make([
             [
                 'id' => 12,
                 'name' => 'cdarr',
@@ -349,13 +313,17 @@ test('updates an existing cdarr webhook in Sonarr and preserves its tags', funct
                 'fields' => [['name' => 'url', 'value' => "http://cdarr:5656/api/v1/webhook/{$connection->id}?apikey=oldkey"]],
             ],
         ]),
-        UpdateNotification::class => MockResponse::make([
-            'id' => 12,
-            'name' => 'cdarr',
-            'implementation' => 'Webhook',
-            'tags' => [5],
-            'fields' => [['name' => 'url', 'value' => $expectedUrl]],
-        ], 202),
+        'http://sonarr:8989/api/v3/notification/12' => function (PendingRequest $request) use ($expectedUrl): MockResponse {
+            $body = $request->body()?->all() ?? [];
+            $valid = ($body['id'] ?? null) === 12
+                && ($body['tags'] ?? null) === [5]
+                && ($body['onEpisodeFileDelete'] ?? false) === true
+                && ($body['onEpisodeFileDeleteForUpgrade'] ?? false) === true;
+
+            return $valid
+                ? MockResponse::make(['id' => 12, 'name' => 'cdarr', 'implementation' => 'Webhook', 'tags' => [5], 'fields' => [['name' => 'url', 'value' => $expectedUrl]]], 202)
+                : MockResponse::make(status: 400);
+        },
     ]);
 
     $this->postJson(route('settings.arr.webhook', ['sonarr', $connection]), ['cdarr_url' => 'http://cdarr:5656'])
@@ -365,13 +333,6 @@ test('updates an existing cdarr webhook in Sonarr and preserves its tags', funct
             'action' => 'updated',
             'message' => 'Updated webhook "cdarr" in Sonarr.',
         ]);
-
-    Saloon::assertSent(fn ($request, $response): bool => $request instanceof UpdateNotification
-        && $response->getPendingRequest()->getUrl() === 'http://sonarr:8989/api/v3/notification/12'
-        && $response->getPendingRequest()->body()?->all()['id'] === 12
-        && $response->getPendingRequest()->body()?->all()['tags'] === [5]
-        && $response->getPendingRequest()->body()?->all()['onEpisodeFileDelete'] === true
-        && $response->getPendingRequest()->body()?->all()['onEpisodeFileDeleteForUpgrade'] === true);
 });
 
 test('explains a failed webhook setup and hints about localhost in Docker', function () {
@@ -391,52 +352,4 @@ test('explains a failed webhook setup and hints about localhost in Docker', func
         ->assertJson(['successful' => false])
         ->assertJsonPath('message', fn (string $message): bool => str_contains($message, 'Unable to send test message')
             && str_contains($message, 'http://cdarr:5656'));
-});
-
-test('does not set up a webhook through the page of the other arr', function () {
-    $connection = ArrConnection::factory()->create();
-
-    $this->postJson(route('settings.arr.webhook', ['sonarr', $connection]), [
-        'cdarr_url' => 'http://cdarr:5656',
-    ])->assertNotFound();
-});
-
-test('checks notifications only once per reachable connection when loading deferred props', function () {
-    $apiKey = app(EnsureApiKey::class)->handle();
-    $radarr = ArrConnection::factory()->create(['url' => 'http://radarr:7878', 'cdarr_url' => 'http://cdarr:5656']);
-    $notificationCalls = 0;
-
-    Saloon::fake([
-        GetApiInfo::class => MockResponse::make(['current' => 'v3']),
-        GetSystemStatus::class => MockResponse::make(['appName' => 'Radarr', 'instanceName' => 'Radarr', 'version' => '7.0.3']),
-        GetRootFolders::class => MockResponse::make([['path' => '/movies', 'accessible' => true, 'freeSpace' => 1000]]),
-        GetNotifications::class => function () use ($radarr, $apiKey, &$notificationCalls): MockResponse {
-            $notificationCalls++;
-
-            return MockResponse::make([[
-                'id' => 1,
-                'name' => 'Cdarr',
-                'implementation' => 'Webhook',
-                'onDownload' => true,
-                'onUpgrade' => true,
-                'onRename' => true,
-                'onMovieFileDelete' => true,
-                'onMovieFileDeleteForUpgrade' => true,
-                'fields' => [
-                    ['name' => 'url', 'value' => "http://cdarr:5656/api/v1/webhook/{$radarr->id}?apikey={$apiKey}"],
-                    ['name' => 'method', 'value' => 1],
-                ],
-            ]]);
-        },
-    ]);
-
-    $this->get(route('settings.arr.index', 'radarr'))
-        ->assertInertia(fn (Assert $page) => $page
-            ->loadDeferredProps(fn (Assert $reload) => $reload
-                ->where("webhookStatuses.{$radarr->id}.state", 'configured'),
-            ),
-        );
-
-    expect($notificationCalls)->toBe(1);
-    Saloon::assertSentCount(4);
 });

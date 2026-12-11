@@ -43,3 +43,6 @@ jobs:
 
       - name: Run CI Checks
         run: composer ci:check
+
+      - name: Run FFmpeg Integration Tests
+        run: composer test:ffmpeg
